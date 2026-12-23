@@ -15,12 +15,13 @@ export default function RootLayout() {
         <AuthProvider>
           <SyncProvider>
             <NotificationProvider>
-              <StatusBar style="dark" />
+              <StatusBar style="light" />
               <Stack
                 screenOptions={{
-                  headerStyle: { backgroundColor: colors.surface },
-                  headerTintColor: colors.textPrimary,
-                  headerTitleStyle: { fontWeight: '700' },
+                  headerStyle: { backgroundColor: colors.navy },
+                  headerTintColor: colors.textInverse,
+                  headerTitleStyle: { fontWeight: '700', color: colors.textInverse },
+                  headerShadowVisible: false,
                   contentStyle: { backgroundColor: colors.bg },
                 }}
               >

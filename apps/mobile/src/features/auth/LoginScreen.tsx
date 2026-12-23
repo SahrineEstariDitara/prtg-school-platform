@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from './AuthContext';
@@ -52,12 +53,16 @@ export function LoginScreen() {
       style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
+      <StatusBar style="dark" />
       <View style={styles.container}>
         <View style={styles.brandBlock}>
           <View style={styles.logoCircle}>
-            <Ionicons name="pulse" size={34} color={colors.textInverse} />
+            <Ionicons name="speedometer" size={34} color={colors.accentGreen} />
           </View>
-          <AppText variant="h1" style={styles.title}>
+          <AppText variant="captionBold" color={colors.accentBlue} style={styles.brandTag}>
+            NETWORK MONITORING
+          </AppText>
+          <AppText variant="h1" color={colors.navy} style={styles.title}>
             PRTG School Mobile
           </AppText>
           <AppText variant="body" color={colors.textSecondary} style={styles.subtitle}>
@@ -127,13 +132,18 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   logoCircle: {
-    width: 68,
-    height: 68,
+    width: 72,
+    height: 72,
     borderRadius: radius.pill,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.navy,
+    borderWidth: 3,
+    borderColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.sm,
+    marginBottom: spacing.xs,
+  },
+  brandTag: {
+    letterSpacing: 1.4,
   },
   title: {
     textAlign: 'center',
@@ -143,6 +153,9 @@ const styles = StyleSheet.create({
   },
   card: {
     gap: spacing.md,
+    borderTopWidth: 5,
+    borderTopColor: colors.navy,
+    borderRadius: 18,
   },
   errorBox: {
     flexDirection: 'row',

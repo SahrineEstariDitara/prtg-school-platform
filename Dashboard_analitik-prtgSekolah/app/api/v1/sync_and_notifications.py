@@ -51,9 +51,17 @@ def list_notifications_endpoint():
     try:
         page = max(int(request.args.get("page", 1)), 1)
         per_page = max(min(int(request.args.get("per_page", 20)), 100), 1)
+        hours_raw = request.args.get("hours")
+        max_age_hours = max(min(int(hours_raw), 720), 1) if hours_raw is not None else 48
     except ValueError as exc:
-        raise BadRequestError("page dan per_page harus berupa integer.") from exc
+        raise BadRequestError("page, per_page, dan hours harus berupa integer.") from exc
 
     return success_response(
-        list_user_notifications(db.session, g.current_user.id, page=page, per_page=per_page)
+        list_user_notifications(
+            db.session,
+            g.current_user.id,
+            page=page,
+            per_page=per_page,
+            max_age_hours=max_age_hours,
+        )
     )

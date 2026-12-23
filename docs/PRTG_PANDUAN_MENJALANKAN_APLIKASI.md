@@ -1,14 +1,14 @@
 ---
 title: "Panduan Lengkap Menjalankan Aplikasi PRTG School Platform (Backend, Mobile & Android Emulator)"
 document_id: "RUNBOOK-PRTG-001"
-version: "1.0"
-date: "2026-11-27"
+version: "1.1"
+date: "2026-12-23"
 language: "id-ID"
 ---
 
 # Panduan Lengkap Menjalankan PRTG School Platform
 
-Dokumen ini berisi panduan langkah demi langkah secara detail untuk menyiapkan lingkungan, menjalankan **Shared Backend (Flask + PostgreSQL + Web Dashboard)**, menyiapkan **Android Studio Emulator (AVD)**, mem-build dan menjalankan **Aplikasi Mobile (Expo React Native)**, menguji alur 5 role, menghentikan layanan dengan bersih, hingga mengatasi kendala (*troubleshooting*) umum di Windows.
+Dokumen ini berisi panduan langkah demi langkah secara detail untuk menyiapkan lingkungan, menjalankan **Shared Backend (Flask + PostgreSQL + Web Dashboard)**, menyiapkan **Android Studio Emulator (AVD)**, mem-build dan menjalankan **Aplikasi Mobile (Expo React Native)**, menguji alur **3 peran pengguna (Admin, Supervisor, Teknisi)** sesuai rancangan Proposal Skripsi, menghentikan layanan dengan bersih, hingga mengatasi kendala (*troubleshooting*) umum di Windows.
 
 ---
 
@@ -70,25 +70,31 @@ Copy-Item .env.example .env
 $env:FLASK_APP = "app:create_app"
 C:\Users\acer\AppData\Local\Python\bin\python.exe -m flask db upgrade
 
-# 4. Seed data baseline (5 role tetap, wilayah DIY, akun admin awal)
+# 4. Seed data baseline (3 role tetap: Admin, Supervisor, Teknisi; wilayah DIY; akun admin awal)
 C:\Users\acer\AppData\Local\Python\bin\python.exe -m app.infrastructure.database.seed
 
-# 5. Seed 5 akun demo lintas role & wilayah untuk UAT/demo
+# 5. Seed akun demo lintas 3 role & wilayah (Bantul & Sleman) untuk UAT/demo
 C:\Users\acer\AppData\Local\Python\bin\python.exe app/infrastructure/database/seed_uat.py
 ```
 
 ### B. Menjalankan Server Backend Setiap Kali Demo / Testing
+Pastikan di `Dashboard_analitik-prtgSekolah/.env` sudah aktif **`ENABLE_OPERATIONAL_WORKER=true`** agar sinkronisasi PRTG → PostgreSQL berjalan otomatis di latar belakang setiap `60` detik (`INTERVAL_PENCATAT=60`).
+
 Di **Terminal PowerShell 1**:
 
 ```powershell
 cd "D:\Pemrograman\Project Magang\Mobile_PRTG_Koversi\Dashboard_analitik-prtgSekolah"
 
-# 1. (Disarankan) Jalankan 1 siklus worker untuk sinkronisasi PRTG & korelasi incident aktif
+# (Opsional) Jalankan 1 siklus sinkronisasi manual jika ingin langsung menarik snapshot sebelum server nyala
 C:\Users\acer\AppData\Local\Python\bin\python.exe -m app.infrastructure.workers --once
 
-# 2. Jalankan server Flask + REST API v1 + Web Dashboard pada port 5001
+# Jalankan server Flask + REST API v1 + Web Dashboard + Operational Worker pada port 5001
 C:\Users\acer\AppData\Local\Python\bin\python.exe dashboard_sekolah.py
 ```
+
+> **Catatan Konsistensi Data Web & Mobile:**
+> * Aturan status jaringan Mobile sudah selaras dengan Web Dashboard: sekolah berstatus **`offline`** hanya jika seluruh sensornya mati (tidak ada sensor `online`), sedangkan sekolah yang hanya sebagian sensornya mati berstatus **`warning`**.
+> * Perangkat yang tidak masuk kelompok wilayah DIY (`belum_dikelompokkan`, mis. router border yang di-pause) otomatis tidak ditampilkan pada aplikasi mobile.
 
 ### C. Menjalankan Backend Mode Produksi (WSGI + Worker Terpisah)
 Untuk deployment server produksi (di balik Nginx/Caddy HTTPS):
@@ -125,17 +131,30 @@ Jika daftar **Device Manager** di Android Studio masih kosong (*"No devices conn
 6. Klik **Finish**.
 
 ### B. Menyalakan Emulator & Verifikasi ADB
+
+#### Opsi 1 (Disarankan & Lebih Hemat RAM) — Jalankan Langsung dari Terminal Tanpa Android Studio
+AVD **`Medium_Phone`** sudah dikonfigurasi ringan (`720x1280` @ `320 dpi`, `2 core CPU`, kamera belakang `emulated` tanpa *3D virtual scene*, animasi UI nonaktif). Cukup jalankan dari PowerShell tanpa perlu membuka Android Studio (hemat ~2–4 GB RAM):
+
+```powershell
+& "$env:LOCALAPPDATA\Android\Sdk\emulator\emulator.exe" -avd Medium_Phone -no-audio
+```
+
+> Jika muncul popup **`Compatibility Warnings`** (*"Suggested minimum system RAM ... 16384 MiB (available: 15955 MiB)"*), centang **"Never show warnings for avd 'Medium_Phone' again"** lalu klik **OK**. Tutup emulator secara normal (`X`) saat selesai agar snapshot ringan `default_boot` tersimpan (boot berikutnya hanya ~2–5 detik).
+
+#### Opsi 2 — Melalui Android Studio Device Manager
 1. Pada daftar Device Manager, klik tombol **▶ (Start / Launch)** di samping nama emulator.
 2. Tunggu hingga proses booting selesai dan layar utama (*Home Screen*) Android tampil penuh.
-3. Cek dari PowerShell apakah emulator sudah terbaca oleh ADB:
-   ```powershell
-   & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" devices
-   ```
-   Pastikan output menampilkan baris seperti:
-   ```text
-   List of devices attached
-   emulator-5554   device
-   ```
+
+#### Verifikasi Koneksi ADB
+Cek dari PowerShell apakah emulator sudah terbaca oleh ADB:
+```powershell
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" devices
+```
+Pastikan output menampilkan baris seperti:
+```text
+List of devices attached
+emulator-5554   device
+```
 
 ### C. Alternatif: Menggunakan HP Android Fisik via Kabel USB
 Jika ingin testing langsung di HP fisik (lebih ringan di RAM & bisa langsung pakai kamera asli):
@@ -191,14 +210,24 @@ cd android
 > **Catatan:** Anda juga bisa memakai perintah satu baris `npx.cmd expo run:android` dari folder `apps/mobile`. File hasil build debug berada di `apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ### C. Cara 2 — Menjalankan Harian (Cepat — Jika APK Debug Sudah Terpasang di Emulator)
-Jika aplikasi **PRTG School Mobile** sudah pernah terpasang di emulator dan Anda tidak mengubah dependensi native, Anda **tidak perlu build Gradle ulang**:
+Jika aplikasi **PRTG School Mobile** sudah pernah terpasang di emulator dan Anda tidak mengubah dependensi native, Anda **tidak perlu build Gradle ulang**. Gunakan **`--localhost`** bersama `adb reverse` agar stabil meski IP Wi-Fi laptop berubah:
 
 ```powershell
+# 1. Arahkan port Metro 8081 dari emulator ke PC Windows
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" reverse tcp:8081 tcp:8081
+
+# 2. Jalankan Metro Bundler mode localhost
 cd "D:\Pemrograman\Project Magang\Mobile_PRTG_Koversi\apps\mobile"
-npx.cmd expo start --dev-client
+npx.cmd expo start --dev-client --localhost
 ```
 
-Setelah server Metro siap, tekan tombol **`a`** di terminal (atau buka ikon **PRTG School Mobile** di emulator) untuk langsung memuat aplikasi dengan *Fast Refresh / Hot Reload*.
+Setelah server Metro siap (`Logs for your project will appear below.`), tekan tombol **`a`** di terminal untuk langsung membuka **PRTG School Mobile** di emulator dengan *Fast Refresh / Hot Reload*.
+
+> **Alternatif buka paksa via ADB** (jika klik ikon app di emulator masih mengarah ke IP Wi-Fi lama):
+> ```powershell
+> & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" shell am force-stop id.jogjaprov.prtgschool
+> & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" shell am start -a android.intent.action.VIEW -d "exp+prtg-school-mobile://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+> ```
 
 ### D. Cara 3 — Build APK Release Mandiri (Tanpa Butuh Metro Bundler)
 Gunakan cara ini jika ingin membagikan file `.apk` final yang bisa langsung dipasang di HP/emulator tanpa perlu menjalankan `expo start`:
@@ -232,20 +261,33 @@ Install ke emulator / HP via USB:
 
 ---
 
-## 5. Langkah 4 — Akun Demo 5 Role & Checklist Pengujian di Emulator
+## 5. Langkah 4 — Akun Demo 3 Role  & Checklist Pengujian di Emulator
 
 Setelah aplikasi terbuka di emulator, bagian bawah layar Login akan menampilkan alamat backend aktif (mis. `Backend API: http://10.0.2.2:5001/api/v1`).
 
-### Daftar Akun Demo (`seed_uat.py`)
+### Daftar Akun Demo 3 Role Tetap (`seed_uat.py` — Tabel 3.1 Proposal Skripsi)
 
 | Username | Password | Role | Scope Wilayah | Fokus Pengujian |
 | :--- | :--- | :--- | :--- | :--- |
-| `admin` | *(sesuai `ADMIN_SEED_PASSWORD` di `.env`)* | `admin` | Global (DIY) | Kelola user, wilayah, recovery policy sensor, audit log. **Tidak boleh** ada tombol verifikasi incident. |
-| `spv_utama` | `UatDemo!2026` | `supervisor_utama` | Global (DIY) | Monitoring semua wilayah, override assignment, verifikasi Approve/Reject & PRTG recheck. |
-| `spv_bantul` | `UatDemo!2026` | `supervisor_wilayah` | Bantul (1 wilayah) | Hanya melihat sekolah/incident Bantul; verifikasi Approve/Reject & recheck. |
-| `koor_bantul` | `UatDemo!2026` | `koordinator_teknisi` | Bantul (1 wilayah) | Pantau antrean `unassigned`, beban aktif teknisi, Assign/Reassign manual dengan alasan wajib. |
-| `teknisi_bantul` | `UatDemo!2026` | `teknisi` | Bantul & Kota Jogja | Acknowledge (online), catat tindakan + foto bukti, draft offline SQLite, submit resolusi. |
-| `teknisi_sleman` | `UatDemo!2026` | `teknisi` | Sleman | Uji isolasi wilayah (`TC-02`) & isolasi draft offline per akun. |
+| `admin` | *(sesuai `ADMIN_SEED_PASSWORD` di `.env`)* | `admin` | Seluruh wilayah (DIY) | Melihat kondisi jaringan & **riwayat gangguan per wilayah** (tab Incident + filter wilayah), kelola user, wilayah, recovery policy sensor, audit log. **Tidak boleh** memverifikasi incident atau menugaskan teknisi. |
+| `spv_bantul` | `UatDemo!2026` | `supervisor` | Bantul | Pemantauan, penugasan/pengalihan teknisi (alasan wajib), & verifikasi Approve/Reject khusus Bantul. |
+| `spv_sleman` | `UatDemo!2026` | `supervisor` | Sleman | Pemantauan, penugasan, & verifikasi khusus Sleman + uji isolasi wilayah (`TC-02`). |
+| `spv_jogja` | `UatDemo!2026` | `supervisor` | Kota Jogja | Pemantauan, penugasan, & verifikasi khusus Kota Jogja. |
+| `spv_kulonprogo` | `UatDemo!2026` | `supervisor` | Kulon Progo | Pemantauan, penugasan, & verifikasi khusus Kulon Progo. |
+| `spv_gunungkidul` | `UatDemo!2026` | `supervisor` | Gunung Kidul | Pemantauan, penugasan, & verifikasi khusus Gunung Kidul. |
+| `teknisi_bantul` | `UatDemo!2026` | `teknisi` | Bantul | Acknowledge (online), catat tindakan + foto bukti (maks 5 MB), draft offline, ajukan penyelesaian khusus Bantul. |
+| `teknisi_sleman` | `UatDemo!2026` | `teknisi` | Sleman | Tugas lapangan & uji isolasi wilayah (`TC-02`) khusus Sleman. |
+| `teknisi_jogja` | `UatDemo!2026` | `teknisi` | Kota Jogja | Tugas lapangan khusus Kota Jogja. |
+| `teknisi_kulonprogo` | `UatDemo!2026` | `teknisi` | Kulon Progo | Tugas lapangan khusus Kulon Progo. |
+| `teknisi_gunungkidul` | `UatDemo!2026` | `teknisi` | Gunung Kidul | Tugas lapangan khusus Gunung Kidul. |
+
+### Ringkasan Tampilan & Perilaku Aplikasi Terkini
+* **Tema Visual:** Header **Deep Navy (`#161A52`)**, latar biru-lavender lembut (`#E6ECF6`), dan kartu KPI putih dengan titik indikator status — selaras dengan Web Dashboard PRTG Sekolah.
+* **Pemisahan 2 Badge Status:**
+  * **Badge Kiri (`Jaringan`)** = status real-time PRTG (`Offline` = mati total, `Warning` = sebagian sensor mati, `Online` = normal, `Unknown` = tidak terbaca).
+  * **Badge Kanan (`Incident`)** = progres kerja tim: `Ditugaskan` (belum diterima teknisi) → `Diterima Teknisi` (sudah klik Acknowledge) → `Sedang Ditangani` (sudah mulai input tindakan/foto) → `Menunggu Verifikasi` → `Menunggu Recheck PRTG` → `Selesai (Resolved)`.
+* **Daftar Tugas Teknisi:** Bagian **Tugas Aktif Saya** di Dashboard memprioritaskan sekolah yang saat ini `Offline`; tab **Tugas Saya** otomatis menyembunyikan tiket lama yang jaringannya sudah `Online` (kecuali saat filter `Resolved` dipilih).
+* **Inbox Notifikasi:** Menampilkan judul & keterangan Bahasa Indonesia beserta nama sekolah dan wilayah untuk **48 jam terakhir** saja (`GET /api/v1/notifications?hours=48`).
 
 ### Skenario Uji End-to-End di Emulator
 1. **Uji RBAC & Scope (`TC-01`–`TC-03`):**
@@ -254,7 +296,7 @@ Setelah aplikasi terbuka di emulator, bagian bawah layar Login akan menampilkan 
 2. **Uji Monitoring & Pemisahan Status (`TC-04`):**
    * Buka tab **Sekolah** -> cari sekolah -> buka detail sekolah -> pastikan badge **Jaringan** (`Online/Offline/Warning/Unknown`), badge **Incident**, dan banner **Data PRTG Terkini / Stale** tampil terpisah.
 3. **Uji Penugasan & Alur Teknisi (`TC-06`–`TC-08`):**
-   * Login `koor_bantul` -> buka tab **Tim & Tugas** -> uji manual Assign/Reassign dengan mengisi alasan wajib.
+   * Login `spv_bantul` -> buka tab **Verifikasi** (memuat antrean Verifikasi, Recheck PRTG, Belum Ditugaskan, dan Beban Tim Teknisi) -> uji manual Assign/Reassign dengan mengisi alasan wajib.
    * Login `teknisi_bantul` -> buka detail tugas -> klik **Acknowledge Tugas (Online)** -> klik **Catat Tindakan & Foto Bukti** -> lampirkan foto (drag file `.jpg` dari PC ke layar emulator agar masuk ke Galeri emulator, atau gunakan kamera virtual).
 4. **Uji Mode Offline & Auto-Sync SQLite (`TC-12`):**
    * Di layar **Catat Tindakan**, buka toolbar kanan emulator **`...` (Extended Controls) > Cellular > Data status: Denied** dan matikan **Wi-Fi** di status bar Android emulator.
@@ -298,6 +340,10 @@ Setelah aplikasi terbuka di emulator, bagian bawah layar Login akan menampilkan 
 | `EPERM: operation not permitted, open 'C:\Users\...\ .expo\...'` | Izin tulis cache global Expo di folder user. | Set `$env:EXPO_NO_TELEMETRY="1"` dan `$env:USERPROFILE="D:\Pemrograman\Project Magang\Mobile_PRTG_Koversi\apps\mobile\.expo"` sebelum menjalankan perintah Expo. |
 | Aplikasi di emulator gagal login (`Tidak dapat terhubung ke server backend`) | Backend belum berjalan di port `5001` atau `.env` memakai `localhost` bukan `10.0.2.2`. | Pastikan `dashboard_sekolah.py` aktif di port `5001` dan `apps/mobile/.env` berisi `EXPO_PUBLIC_API_URL=http://10.0.2.2:5001/api/v1`. |
 | `Set-Location: A positional parameter cannot be found ... 'Magang\...'` | Path folder mengandung spasi (`Project Magang`) tanpa tanda kutip. | Selalu apit path dengan tanda kutip ganda: `cd "D:\Pemrograman\Project Magang\Mobile_PRTG_Koversi\apps\mobile"`. |
+| `Unable to load script` di emulator padahal Metro aktif | Aplikasi di emulator masih mengarah ke IP Wi-Fi lama (sebelum pindah jaringan). | Jalankan `adb reverse tcp:8081 tcp:8081` lalu mulai Metro dengan `npx.cmd expo start --dev-client --localhost` dan tekan **`a`** (atau jalankan perintah buka paksa ADB di Langkah 3C). |
+| `FATAL \| Running multiple emulators with the same AVD` | Emulator `Medium_Phone` sebenarnya sudah berjalan di background/taskbar. | Cek jendela emulator di taskbar (`Alt + Tab`), atau tutup dulu dengan `& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" emu kill` sebelum menyalakan ulang. |
+| Popup `Suggested minimum system RAM ... 16384 MiB (available: 15955 MiB)` | Image Android API 37 + Play Store menetapkan batas rekomendasi 16 GB penuh (RAM laptop terpotong ~400 MB untuk iGPU). | Aman diklik **OK** (centang *Never show warnings*). Untuk menghemat RAM, nyalakan emulator via terminal dengan `-no-audio` tanpa membuka Android Studio, atau gunakan HP Android fisik via USB. |
+| Jumlah sekolah Offline/Online di Mobile tertinggal dari Web Dashboard | Worker sinkronisasi PRTG → PostgreSQL mati (`ENABLE_OPERATIONAL_WORKER=false`) atau backend belum direstart. | Pastikan `ENABLE_OPERATIONAL_WORKER=true` di `Dashboard_analitik-prtgSekolah/.env`, lalu restart `dashboard_sekolah.py` dan lakukan *pull-to-refresh* di aplikasi mobile. |
 
 ---
 
@@ -306,11 +352,11 @@ Setelah aplikasi terbuka di emulator, bagian bawah layar Login akan menampilkan 
 Untuk memverifikasi ulang kualitas kode sebelum commit, build APK, atau deploy:
 
 ```powershell
-# 1. Automated Test Backend (Web regression + PostgreSQL + API/RBAC + Workflow M5 + UAT TC-01..TC-14)
+# 1. Automated Test Backend (42 test: Web regression, PostgreSQL, API/RBAC, partial-down warning, deteksi wilayah, Inbox 48 jam, UAT TC-01..TC-14)
 cd "D:\Pemrograman\Project Magang\Mobile_PRTG_Koversi\Dashboard_analitik-prtgSekolah"
 C:\Users\acer\AppData\Local\Python\bin\python.exe -m pytest -v
 
-# 2. Automated Test Mobile (TypeScript strict check + Jest/RNTL + Android Hermes Bundle)
+# 2. Automated Test Mobile (TypeScript strict check + 6 suite / 17 Jest test)
 cd "D:\Pemrograman\Project Magang\Mobile_PRTG_Koversi\apps\mobile"
 npm.cmd run typecheck
 npm.cmd test -- --watchAll=false

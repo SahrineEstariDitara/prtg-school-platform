@@ -17,8 +17,7 @@ from app.infrastructure.database import db
 from app.infrastructure.database.seed import seed_baseline_data
 from app.integrations.prtg import PRTGAdapter, PRTGRecheckResult
 from app.modules.auth.models import (
-    ROLE_SUPERVISOR_UTAMA,
-    ROLE_SUPERVISOR_WILAYAH,
+    ROLE_SUPERVISOR,
     ROLE_TEKNISI,
     Role,
 )
@@ -86,9 +85,8 @@ def wf_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             return u
 
         admin_u = db.session.scalar(select(User).where(User.username == "admin_wf"))
-        mk_user("sup_utama", ROLE_SUPERVISOR_UTAMA, [])
-        mk_user("sup_bantul", ROLE_SUPERVISOR_WILAYAH, ["bantul"])
-        mk_user("sup_sleman", ROLE_SUPERVISOR_WILAYAH, ["sleman"])
+        mk_user("sup_bantul", ROLE_SUPERVISOR, ["bantul"])
+        mk_user("sup_sleman", ROLE_SUPERVISOR, ["sleman"])
         tek_assigned = mk_user("tek_assigned", ROLE_TEKNISI, ["bantul"], duty=True)
         mk_user("tek_other", ROLE_TEKNISI, ["bantul"], duty=False)
 

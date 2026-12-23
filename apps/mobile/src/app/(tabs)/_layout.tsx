@@ -27,15 +27,22 @@ export default function RoleTabsLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: colors.primary,
+        tabBarActiveTintColor: colors.navy,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
+          elevation: 8,
         },
-        headerStyle: { backgroundColor: colors.surface },
-        headerTintColor: colors.textPrimary,
-        headerTitleStyle: { fontWeight: '700' },
+        tabBarBadgeStyle: {
+          backgroundColor: colors.danger,
+          color: colors.textInverse,
+          fontWeight: '700',
+        },
+        headerStyle: { backgroundColor: colors.navy },
+        headerTintColor: colors.textInverse,
+        headerTitleStyle: { fontWeight: '700', color: colors.textInverse },
+        headerShadowVisible: false,
       }}
     >
       <Tabs.Screen

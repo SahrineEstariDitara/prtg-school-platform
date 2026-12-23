@@ -15,7 +15,7 @@ from app.modules.incidents.models import INCIDENT_IN_PROGRESS, Incident
 from app.modules.monitoring.service import MonitoringService
 from app.modules.regions.models import Region
 from app.modules.schools.models import PrtgDevice, PrtgSensor, School
-from app.modules.schools.normalizer import normalize_school_name
+from app.modules.schools.normalizer import infer_diy_region_code, normalize_school_name
 from app.modules.schools.sync_service import SchoolSyncService
 
 
@@ -40,6 +40,50 @@ def test_normalize_school_name_unifies_m1_variants():
     assert normalize_school_name("SMA N 1 TURI") == "SMA NEGERI 1 TURI"
     assert normalize_school_name("SIM063 SMA Negeri 01 Gamping") == "SMA NEGERI 1 GAMPING"
     assert normalize_school_name("SMA N 1 GAMPING (103.210.35.67)") == "SMA NEGERI 1 GAMPING"
+
+
+def test_infer_diy_region_prioritizes_device_name_over_uplink_sensors():
+    # Device name MUST win over uplink sensor names pointing to neighboring regions
+    assert (
+        infer_diy_region_code(
+            group_path="SMA-SMK-DIY",
+            device_name="4559.SMK NEGERI 1 TEMPEL",
+            sensor_names="bridge-kominfo-kp-kec-kalibawang Traffic",
+        )
+        == "sleman"
+    )
+    assert (
+        infer_diy_region_code(
+            group_path="SMA-SMK-DIY",
+            device_name="4557.SMK NEGERI 1 SEYEGAN",
+            sensor_names="(010) Micro-Sentolo Traffic",
+        )
+        == "sleman"
+    )
+    assert (
+        infer_diy_region_code(
+            group_path="METRO DEVICE",
+            device_name="M.SMAN-1-GODEAN | CCR1016-12S-1S+ - 10G",
+            sensor_names="uplink-bantul Traffic to-KEC-SAMIGALUH",
+        )
+        == "sleman"
+    )
+    assert (
+        infer_diy_region_code(
+            group_path="METRO DEVICE",
+            device_name="M.SMKN-2-WONOSARI | CCR2004-1G-12S+2XS - 10G",
+            sensor_names="uplink-bantul Traffic to-BDH PLAYEN",
+        )
+        == "gunung_kidul"
+    )
+    assert (
+        infer_diy_region_code(
+            group_path="METRO-ATCS",
+            device_name="M.ATCS-SMAN-1-LENDAH",
+            sensor_names="uplink-bantul Traffic",
+        )
+        == "kulon_progo"
+    )
 
 
 def test_school_sync_groups_multi_device_school_and_monitoring_separates_states(pg_seeded):
@@ -83,6 +127,18 @@ def test_school_sync_groups_multi_device_school_and_monitoring_separates_states(
             "uptimesince": "3 d",
             "message": "OK",
         },
+        # Fully offline school in Bantul (no online sensors -> offline)
+        {
+            "objid": 5004,
+            "parentid": 3119,
+            "group": "DIY / Bantul",
+            "device": "SMK NEGERI 1 PAJANGAN (103.210.35.36)",
+            "sensor": "Ping",
+            "status": "Down",
+            "status_raw": 5,
+            "downtimesince": "1 h",
+            "message": "Request Timed Out",
+        },
         # Non-school core router MUST be ignored
         {
             "objid": 5999,
@@ -96,11 +152,11 @@ def test_school_sync_groups_multi_device_school_and_monitoring_separates_states(
     ]
 
     summary = sync_service.sync_snapshot(db.session, snapshot, checked_at=now)
-    assert summary.sensors_seen == 4
-    assert summary.school_sensors_synced == 3
-    assert summary.schools_created == 2  # SMA N 1 Turi (merged) + SMA N 2 Bantul
-    assert summary.devices_created == 3
-    assert summary.sensors_created == 3
+    assert summary.sensors_seen == 5
+    assert summary.school_sensors_synced == 4
+    assert summary.schools_created == 3  # SMA N 1 Turi (merged) + SMA N 2 Bantul + SMK N 1 Pajangan
+    assert summary.devices_created == 4
+    assert summary.sensors_created == 4
 
     turi = db.session.scalar(
         select(School).where(School.normalized_name == "SMA NEGERI 1 TURI")
@@ -122,11 +178,18 @@ def test_school_sync_groups_multi_device_school_and_monitoring_separates_states(
 
     mon = MonitoringService(stale_threshold_seconds=180)
     dash = mon.get_dashboard_summary(db.session, now=now + timedelta(seconds=30))
-    assert dash["total_schools"] == 2
+    assert dash["total_schools"] == 3
+    # SMA N 1 Turi has 1 Down + 1 Up (partial down) -> warning; SMK N 1 Pajangan (all Down) -> offline
+    assert dash["counts"]["warning"] == 1
     assert dash["counts"]["offline"] == 1
     assert dash["counts"]["online"] == 1
     assert dash["stale_schools"] == 0
     assert dash["active_incidents"] == 1
+
+    # Verify partial-down school classifies as warning (matching web dashboard parity)
+    turi_detail = mon.get_school_detail(db.session, turi.id, now=now + timedelta(seconds=30))
+    assert turi_detail is not None
+    assert turi_detail["network_status"] == "warning"
 
     # Verify Bantul school displays network_status="online" AND active_incident="in_progress" separately
     detail = mon.get_school_detail(db.session, bantul_school.id, now=now + timedelta(seconds=30))
@@ -137,7 +200,7 @@ def test_school_sync_groups_multi_device_school_and_monitoring_separates_states(
 
     # Verify stale detection when data is older than 180s
     stale_dash = mon.get_dashboard_summary(db.session, now=now + timedelta(seconds=300))
-    assert stale_dash["stale_schools"] == 2
+    assert stale_dash["stale_schools"] == 3
 
     # Verify region scoping (Sleman only)
     sleman = db.session.scalar(select(Region).where(Region.code == "sleman"))

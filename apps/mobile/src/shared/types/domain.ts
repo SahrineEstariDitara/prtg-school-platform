@@ -2,12 +2,7 @@
  * Tipe domain 1:1 dengan Shared Backend REST API v1 (/api/v1/*) & ADR-001..ADR-016.
  */
 
-export type RoleCode =
-  | 'admin'
-  | 'supervisor_utama'
-  | 'supervisor_wilayah'
-  | 'koordinator_teknisi'
-  | 'teknisi';
+export type RoleCode = 'admin' | 'supervisor' | 'teknisi';
 
 export type NetworkStatus = 'online' | 'offline' | 'warning' | 'unknown';
 
@@ -302,6 +297,9 @@ export interface SyncOperationResult {
 export interface NotificationItem {
   id: number;
   incident_id: number | null;
+  school_name?: string | null;
+  region_name?: string | null;
+  incident_status?: IncidentStatus | null;
   event_type: string;
   dedup_key: string;
   provider: string;

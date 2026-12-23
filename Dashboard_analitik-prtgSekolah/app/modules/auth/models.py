@@ -10,16 +10,12 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.infrastructure.database.extensions import db, utcnow
 
 ROLE_ADMIN = "admin"
-ROLE_SUPERVISOR_UTAMA = "supervisor_utama"
-ROLE_SUPERVISOR_WILAYAH = "supervisor_wilayah"
-ROLE_KOORDINATOR_TEKNISI = "koordinator_teknisi"
+ROLE_SUPERVISOR = "supervisor"
 ROLE_TEKNISI = "teknisi"
 
 FIXED_ROLE_CODES = (
     ROLE_ADMIN,
-    ROLE_SUPERVISOR_UTAMA,
-    ROLE_SUPERVISOR_WILAYAH,
-    ROLE_KOORDINATOR_TEKNISI,
+    ROLE_SUPERVISOR,
     ROLE_TEKNISI,
 )
 

@@ -169,15 +169,35 @@ def infer_diy_region_code(
     device_name: object = "",
     sensor_names: object = "",
 ) -> str:
-    """Infer canonical DIY region code from PRTG group path and school name."""
-    group_norm = f" {_ascii_lower(group_path)} "
-    for code, keywords in _REGION_GROUP_KEYWORDS.items():
-        if any(f" {kw} " in group_norm for kw in keywords):
-            return code
+    """Infer canonical DIY region code matching dashboard_sekolah.py priority:
 
-    combined = f" {_ascii_lower(device_name)} {_ascii_lower(sensor_names)} "
-    for code, keywords in _REGION_NAME_KEYWORDS.items():
-        if any(f" {kw} " in combined for kw in keywords):
-            return code
+    1. `device_name` (school/town name in device title always wins over uplink sensor names),
+    2. `group_path` (rightmost/nearest PRTG group match),
+    3. `sensor_names` (fallback only when neither device_name nor group_path identifies a region).
+    """
+    device_norm = f" {_ascii_lower(device_name)} "
+    if device_norm.strip():
+        for code, keywords in _REGION_NAME_KEYWORDS.items():
+            if any(f" {kw} " in device_norm for kw in keywords):
+                return code
+
+    group_norm = f" {_ascii_lower(group_path)} "
+    if group_norm.strip():
+        best_pos = -1
+        best_code: Optional[str] = None
+        for code, keywords in _REGION_GROUP_KEYWORDS.items():
+            for kw in keywords:
+                pos = group_norm.rfind(f" {kw} ")
+                if pos > best_pos:
+                    best_pos = pos
+                    best_code = code
+        if best_code is not None:
+            return best_code
+
+    sensor_norm = f" {_ascii_lower(sensor_names)} "
+    if sensor_norm.strip():
+        for code, keywords in _REGION_NAME_KEYWORDS.items():
+            if any(f" {kw} " in sensor_norm for kw in keywords):
+                return code
 
     return FALLBACK_REGION_CODE

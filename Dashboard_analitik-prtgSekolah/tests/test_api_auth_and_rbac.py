@@ -13,9 +13,7 @@ from app.infrastructure.database import db
 from app.infrastructure.database.seed import seed_baseline_data
 from app.modules.auth.models import (
     ROLE_ADMIN,
-    ROLE_KOORDINATOR_TEKNISI,
-    ROLE_SUPERVISOR_UTAMA,
-    ROLE_SUPERVISOR_WILAYAH,
+    ROLE_SUPERVISOR,
     ROLE_TEKNISI,
     Role,
 )
@@ -65,9 +63,8 @@ def api_ctx():
                 db.session.add(UserRegion(user_id=u.id, region_id=regions[rcode].id))
             return u
 
-        mk_user("sup_utama", ROLE_SUPERVISOR_UTAMA, [])
-        mk_user("sup_bantul", ROLE_SUPERVISOR_WILAYAH, ["bantul"])
-        mk_user("koor_bantul", ROLE_KOORDINATOR_TEKNISI, ["bantul"])
+        mk_user("sup_bantul", ROLE_SUPERVISOR, ["bantul"])
+        mk_user("sup_sleman", ROLE_SUPERVISOR, ["sleman"])
         mk_user("tek_multi", ROLE_TEKNISI, ["bantul", "kota_jogja"])
         mk_user("inactive_tek", ROLE_TEKNISI, ["bantul"], active=False)
 
@@ -165,18 +162,16 @@ def test_login_refresh_rotation_and_logout_revocation(api_ctx):
 
 
 def test_me_returns_exact_role_permissions_and_admin_cannot_verify(api_ctx):
-    """TC-01 & TC-03 / AC-03: verify 5-role permissions and strict Admin non-verifier boundary."""
+    """TC-01 & TC-03: verify 3-role permissions (Admin, Supervisor, Teknisi) and Admin non-verifier boundary."""
     client = api_ctx["client"]
 
     expected = {
-        "admin_u": (ROLE_ADMIN, "global", False, True),
-        "sup_utama": (ROLE_SUPERVISOR_UTAMA, "global", True, False),
-        "sup_bantul": (ROLE_SUPERVISOR_WILAYAH, "regional", True, False),
-        "koor_bantul": (ROLE_KOORDINATOR_TEKNISI, "regional", False, False),
-        "tek_multi": (ROLE_TEKNISI, "regional", False, False),
+        "admin_u": (ROLE_ADMIN, "global", False, True, False),
+        "sup_bantul": (ROLE_SUPERVISOR, "regional", True, False, True),
+        "tek_multi": (ROLE_TEKNISI, "regional", False, False, False),
     }
 
-    for username, (role_code, scope_type, can_verify, can_manage_users) in expected.items():
+    for username, (role_code, scope_type, can_verify, can_manage_users, can_assign) in expected.items():
         data = _login(client, username, "Password!123")
         me_resp = client.get(
             "/api/v1/me",
@@ -188,6 +183,7 @@ def test_me_returns_exact_role_permissions_and_admin_cannot_verify(api_ctx):
         assert me["scope_type"] == scope_type
         assert ("incidents.verify" in me["permissions"]) is can_verify
         assert ("users.manage" in me["permissions"]) is can_manage_users
+        assert ("assignments.manage" in me["permissions"]) is can_assign
 
     # Server-side RBAC helper check: Admin MUST NEVER have incidents.verify
     admin_user = db.session.scalar(select(User).where(User.username == "admin_u"))

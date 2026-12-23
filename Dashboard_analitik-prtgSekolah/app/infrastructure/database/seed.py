@@ -1,4 +1,4 @@
-"""Idempotent baseline seeding for 5 fixed roles, 6 DIY regions + fallback, and initial Admin."""
+"""Idempotent baseline seeding for 3 fixed roles (Admin, Supervisor, Teknisi), 6 DIY regions + fallback, and initial Admin."""
 
 from __future__ import annotations
 
@@ -12,9 +12,7 @@ from werkzeug.security import generate_password_hash
 from app.config import settings
 from app.modules.auth.models import (
     ROLE_ADMIN,
-    ROLE_KOORDINATOR_TEKNISI,
-    ROLE_SUPERVISOR_UTAMA,
-    ROLE_SUPERVISOR_WILAYAH,
+    ROLE_SUPERVISOR,
     ROLE_TEKNISI,
     Role,
 )
@@ -22,11 +20,9 @@ from app.modules.regions.models import Region
 from app.modules.users.models import User
 
 SEED_ROLES = (
-    (ROLE_ADMIN, "Admin", "Administrasi akun, 5 role tetap, wilayah, konfigurasi, monitoring global (tanpa verifikasi incident)."),
-    (ROLE_SUPERVISOR_UTAMA, "Supervisor Utama", "Monitoring global, override assignment, verifikasi incident lintas wilayah."),
-    (ROLE_SUPERVISOR_WILAYAH, "Supervisor Wilayah", "Monitoring, penugasan, dan verifikasi incident pada 1 wilayah yang ditetapkan."),
-    (ROLE_KOORDINATOR_TEKNISI, "Koordinator Teknisi", "Penugasan/reassignment dan pantau beban tim pada 1 wilayah yang ditetapkan."),
-    (ROLE_TEKNISI, "Teknisi", "Penanganan incident, acknowledge, response log, draft offline, dan resolution submission pada wilayah tugas."),
+    (ROLE_ADMIN, "Admin", "Administrasi akun, wilayah, konfigurasi, serta pemantauan jaringan & riwayat gangguan seluruh wilayah (tanpa verifikasi penyelesaian)."),
+    (ROLE_SUPERVISOR, "Supervisor", "Pemantauan, penugasan atau pengalihan teknisi, serta persetujuan/penolakan verifikasi penyelesaian pada wilayah yang ditetapkan."),
+    (ROLE_TEKNISI, "Teknisi", "Konfirmasi tugas, pembaruan status pekerjaan, pencatatan tindakan + foto bukti, draft offline, dan pengajuan penyelesaian sesuai wilayah dan penugasan."),
 )
 
 SEED_REGIONS = (

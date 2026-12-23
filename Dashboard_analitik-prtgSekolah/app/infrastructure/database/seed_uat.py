@@ -1,12 +1,10 @@
-"""Idempotent UAT & Demo account seeder covering all 5 fixed roles (ADR-011, ADR-012).
+"""Idempotent UAT & Demo account seeder covering all 3 fixed roles across all 5 active DIY regions.
 
-Creates 6 representative accounts for local/staging UAT and mobile/web E2E demonstrations:
-- admin (seeded via seed_baseline_data)
-- spv_utama (supervisor_utama, global scope)
-- spv_bantul (supervisor_wilayah, 1 region: Bantul)
-- koor_bantul (koordinator_teknisi, 1 region: Bantul)
-- teknisi_bantul (teknisi, multi-region: Bantul + Kota Jogja, on_duty=True)
-- teknisi_sleman (teknisi, Sleman, on_duty=True — for TC-02 cross-region boundary tests)
+Creates representative accounts for local/staging UAT and mobile/web E2E demonstrations:
+- admin (seeded via seed_baseline_data — global scope)
+- Supervisor (1 per wilayah): spv_bantul, spv_sleman, spv_jogja, spv_kulonprogo, spv_gunungkidul
+- Teknisi (1 per wilayah, on_duty=True): teknisi_bantul, teknisi_sleman, teknisi_jogja,
+  teknisi_kulonprogo, teknisi_gunungkidul
 """
 
 from __future__ import annotations
@@ -28,9 +26,7 @@ if str(BACKEND_ROOT) not in sys.path:
 
 from app.infrastructure.database.seed import seed_baseline_data
 from app.modules.auth.models import (
-    ROLE_KOORDINATOR_TEKNISI,
-    ROLE_SUPERVISOR_UTAMA,
-    ROLE_SUPERVISOR_WILAYAH,
+    ROLE_SUPERVISOR,
     ROLE_TEKNISI,
     Role,
 )
@@ -40,17 +36,16 @@ from app.modules.users.models import User
 DEFAULT_UAT_PASSWORD = "UatDemo!2026"
 
 UAT_DEMO_ACCOUNTS: tuple[tuple[str, str, str, tuple[str, ...], bool], ...] = (
-    ("spv_utama", "Supervisor Utama DIY", ROLE_SUPERVISOR_UTAMA, (), False),
-    ("spv_bantul", "Supervisor Wilayah Bantul", ROLE_SUPERVISOR_WILAYAH, ("bantul",), False),
-    ("koor_bantul", "Koordinator Teknisi Bantul", ROLE_KOORDINATOR_TEKNISI, ("bantul",), False),
-    (
-        "teknisi_bantul",
-        "Teknisi Lapangan Bantul-Jogja",
-        ROLE_TEKNISI,
-        ("bantul", "kota_jogja"),
-        True,
-    ),
+    ("spv_bantul", "Supervisor Bantul", ROLE_SUPERVISOR, ("bantul",), False),
+    ("spv_sleman", "Supervisor Sleman", ROLE_SUPERVISOR, ("sleman",), False),
+    ("spv_jogja", "Supervisor Kota Jogja", ROLE_SUPERVISOR, ("kota_jogja",), False),
+    ("spv_kulonprogo", "Supervisor Kulon Progo", ROLE_SUPERVISOR, ("kulon_progo",), False),
+    ("spv_gunungkidul", "Supervisor Gunung Kidul", ROLE_SUPERVISOR, ("gunung_kidul",), False),
+    ("teknisi_bantul", "Teknisi Lapangan Bantul", ROLE_TEKNISI, ("bantul",), True),
     ("teknisi_sleman", "Teknisi Lapangan Sleman", ROLE_TEKNISI, ("sleman",), True),
+    ("teknisi_jogja", "Teknisi Lapangan Kota Jogja", ROLE_TEKNISI, ("kota_jogja",), True),
+    ("teknisi_kulonprogo", "Teknisi Lapangan Kulon Progo", ROLE_TEKNISI, ("kulon_progo",), True),
+    ("teknisi_gunungkidul", "Teknisi Lapangan Gunung Kidul", ROLE_TEKNISI, ("gunung_kidul",), True),
 )
 
 

@@ -2,19 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import timezone
+from datetime import timedelta, timezone
 from typing import Iterable, Optional
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.common.errors import ValidationError
 from app.infrastructure.database.extensions import utcnow
 from app.infrastructure.push import FCMAdapter
 from app.modules.auth.models import (
-    ROLE_KOORDINATOR_TEKNISI,
-    ROLE_SUPERVISOR_UTAMA,
-    ROLE_SUPERVISOR_WILAYAH,
+    ROLE_SUPERVISOR,
     Role,
 )
 from app.modules.notifications.models import DeviceToken, NotificationLog
@@ -72,36 +70,62 @@ def register_device_token(
     }
 
 
+DEFAULT_INBOX_WINDOW_HOURS = 48
+
+
 def list_user_notifications(
     session: Session,
     user_id: int,
     *,
     page: int = 1,
     per_page: int = 20,
+    max_age_hours: Optional[int] = DEFAULT_INBOX_WINDOW_HOURS,
 ) -> dict:
-    stmt = (
-        select(NotificationLog)
-        .where(NotificationLog.recipient_user_id == user_id)
-        .order_by(NotificationLog.id.desc())
-    )
+    from app.modules.incidents.models import Incident
+    from app.modules.schools.models import School
+
+    stmt = select(NotificationLog).where(NotificationLog.recipient_user_id == user_id)
+    if max_age_hours is not None and int(max_age_hours) > 0:
+        cutoff = utcnow() - timedelta(hours=int(max_age_hours))
+        stmt = stmt.where(NotificationLog.created_at >= cutoff)
+    stmt = stmt.order_by(NotificationLog.id.desc())
     rows = session.scalars(stmt).all()
     total = len(rows)
     page_safe = max(int(page), 1)
     per_page_safe = max(min(int(per_page), 100), 1)
     start = (page_safe - 1) * per_page_safe
-    items = [
-        {
-            "id": r.id,
-            "incident_id": r.incident_id,
-            "event_type": r.event_type,
-            "dedup_key": r.dedup_key,
-            "provider": r.provider,
-            "provider_status": r.provider_status,
-            "provider_message_id": r.provider_message_id,
-            "created_at": _iso_utc(r.created_at),
-        }
-        for r in rows[start : start + per_page_safe]
-    ]
+    page_rows = rows[start : start + per_page_safe]
+
+    incident_ids = sorted({r.incident_id for r in page_rows if r.incident_id is not None})
+    incident_map: dict[int, Incident] = {}
+    if incident_ids:
+        inc_rows = session.scalars(
+            select(Incident)
+            .where(Incident.id.in_(incident_ids))
+            .options(selectinload(Incident.school).selectinload(School.region))
+        ).all()
+        incident_map = {inc.id: inc for inc in inc_rows}
+
+    items = []
+    for r in page_rows:
+        inc = incident_map.get(r.incident_id) if r.incident_id is not None else None
+        school = inc.school if inc is not None else None
+        region = school.region if school is not None else None
+        items.append(
+            {
+                "id": r.id,
+                "incident_id": r.incident_id,
+                "school_name": school.name if school is not None else None,
+                "region_name": region.name if region is not None else None,
+                "incident_status": inc.incident_status if inc is not None else None,
+                "event_type": r.event_type,
+                "dedup_key": r.dedup_key,
+                "provider": r.provider,
+                "provider_status": r.provider_status,
+                "provider_message_id": r.provider_message_id,
+                "created_at": _iso_utc(r.created_at),
+            }
+        )
     return {
         "items": items,
         "pagination": {"page": page_safe, "per_page": per_page_safe, "total": total},
@@ -109,39 +133,23 @@ def list_user_notifications(
 
 
 def get_region_supervisor_ids(session: Session, region_id: int) -> list[int]:
-    """Return active Supervisor Wilayah (for region_id) + active Supervisor Utama user IDs."""
-    sup_utama_ids = session.scalars(
-        select(User.id)
-        .join(Role, User.role_id == Role.id)
-        .where(User.is_active.is_(True), Role.code == ROLE_SUPERVISOR_UTAMA)
-    ).all()
-    sup_wil_ids = session.scalars(
+    """Return active Supervisor user IDs assigned to region_id."""
+    sup_ids = session.scalars(
         select(User.id)
         .join(Role, User.role_id == Role.id)
         .join(UserRegion, UserRegion.user_id == User.id)
         .where(
             User.is_active.is_(True),
-            Role.code == ROLE_SUPERVISOR_WILAYAH,
+            Role.code == ROLE_SUPERVISOR,
             UserRegion.region_id == region_id,
         )
     ).all()
-    return sorted(set(sup_utama_ids) | set(sup_wil_ids))
+    return sorted(set(sup_ids))
 
 
 def get_region_coordinator_and_supervisor_ids(session: Session, region_id: int) -> list[int]:
-    """Return active Koordinator Teknisi (for region_id) + regional/global Supervisors."""
-    koor_ids = session.scalars(
-        select(User.id)
-        .join(Role, User.role_id == Role.id)
-        .join(UserRegion, UserRegion.user_id == User.id)
-        .where(
-            User.is_active.is_(True),
-            Role.code == ROLE_KOORDINATOR_TEKNISI,
-            UserRegion.region_id == region_id,
-        )
-    ).all()
-    sup_ids = get_region_supervisor_ids(session, region_id)
-    return sorted(set(koor_ids) | set(sup_ids))
+    """Return active Supervisor user IDs for region_id (handles assignment & verification)."""
+    return get_region_supervisor_ids(session, region_id)
 
 
 def notify_users(

@@ -134,21 +134,21 @@ def test_admin_user_creation_enforces_adr012_region_rules_and_writes_audit_log(a
     bantul_id = admin_api["regions"]["bantul"].id
     sleman_id = admin_api["regions"]["sleman"].id
 
-    # Koordinator with 2 regions MUST fail 422 (ADR-012: exactly 1 region)
-    bad_koor = client.post(
+    # Invalid/removed legacy role MUST fail 422
+    bad_role = client.post(
         "/api/v1/users",
         headers=headers,
         json={
             "username": "koor_bad",
-            "full_name": "Koordinator Dua Wilayah",
+            "full_name": "Role Tidak Valid",
             "password": "Password!123",
             "role_code": "koordinator_teknisi",
-            "region_ids": [bantul_id, sleman_id],
+            "region_ids": [bantul_id],
         },
     )
-    assert bad_koor.status_code == 422
+    assert bad_role.status_code == 422
 
-    # Supervisor Wilayah with 0 regions MUST fail 422
+    # Supervisor with 0 regions MUST fail 422
     bad_sup = client.post(
         "/api/v1/users",
         headers=headers,
@@ -156,13 +156,27 @@ def test_admin_user_creation_enforces_adr012_region_rules_and_writes_audit_log(a
             "username": "sup_bad",
             "full_name": "Supervisor Tanpa Wilayah",
             "password": "Password!123",
-            "role_code": "supervisor_wilayah",
+            "role_code": "supervisor",
             "region_ids": [],
         },
     )
     assert bad_sup.status_code == 422
 
-    # Teknisi with 2 regions MUST succeed 201 (ADR-012: multi-region allowed for Teknisi)
+    # Supervisor with assigned region(s) MUST succeed 201
+    ok_sup = client.post(
+        "/api/v1/users",
+        headers=headers,
+        json={
+            "username": "sup_diy",
+            "full_name": "Supervisor Wilayah Bantul",
+            "password": "Password!123",
+            "role_code": "supervisor",
+            "region_ids": [bantul_id],
+        },
+    )
+    assert ok_sup.status_code == 201
+
+    # Teknisi with >= 1 regions MUST succeed 201
     ok_tek = client.post(
         "/api/v1/users",
         headers=headers,

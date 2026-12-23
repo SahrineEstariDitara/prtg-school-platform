@@ -58,8 +58,14 @@ def uat_env(tmp_path, monkeypatch: pytest.MonkeyPatch):
         )
         summary_1 = seed_uat_demo_accounts(db.session, demo_password=DEFAULT_UAT_PASSWORD)
         summary_2 = seed_uat_demo_accounts(db.session, demo_password=DEFAULT_UAT_PASSWORD)
-        assert summary_1.users_created == 5
+        assert summary_1.users_created == 10
         assert summary_2.users_created == 0  # Idempotent check
+
+        # Set teknisi_gunungkidul off-duty in this fixture to verify TC-06 unassigned fallback
+        tek_gk = db.session.scalar(select(User).where(User.username == "teknisi_gunungkidul"))
+        assert tek_gk is not None
+        tek_gk.is_on_duty = False
+        db.session.commit()
 
         regions = {r.code: r for r in db.session.scalars(select(Region)).all()}
         now = datetime(2026, 11, 23, 8, 0, 0, tzinfo=timezone.utc)
@@ -145,12 +151,11 @@ def test_uat_tc01_tc02_tc03_roles_scope_and_admin_boundary(uat_env):
     sch_bantul = uat_env["sch_bantul"]
     sch_sleman = uat_env["sch_sleman"]
 
-    # TC-01: Login seluruh 5 role tetap
+    # TC-01: Login seluruh 3 role tetap (Admin, Supervisor, Teknisi)
     role_accounts = [
         ("admin_uat", "admin", "global"),
-        ("spv_utama", "supervisor_utama", "global"),
-        ("spv_bantul", "supervisor_wilayah", "regional"),
-        ("koor_bantul", "koordinator_teknisi", "regional"),
+        ("spv_bantul", "supervisor", "regional"),
+        ("spv_sleman", "supervisor", "regional"),
         ("teknisi_bantul", "teknisi", "regional"),
     ]
     for username, expected_role, expected_scope in role_accounts:
@@ -196,7 +201,6 @@ def test_uat_tc04_to_tc14_full_operational_lifecycle_and_consistency(uat_env):
 
     admin_hdr = _login(client, "admin_uat")
     spv_bantul_hdr = _login(client, "spv_bantul")
-    koor_bantul_hdr = _login(client, "koor_bantul")
     tek_bantul_hdr = _login(client, "teknisi_bantul")
 
     # TC-04: Data PRTG terbaca & stale flag terpisah (tidak pernah online palsu)
@@ -222,25 +226,25 @@ def test_uat_tc04_to_tc14_full_operational_lifecycle_and_consistency(uat_env):
     assert gk_inc["incident_status"] == "unassigned"
     inc_id = bantul_inc["id"]
 
-    # TC-07: Manual assign/reassign oleh Koordinator dengan alasan wajib & histori tetap tersimpan
+    # TC-07: Manual assign/reassign oleh Supervisor dengan alasan wajib & histori tetap tersimpan
     tek_bantul_user = db.session.scalar(select(User).where(User.username == "teknisi_bantul"))
     assert tek_bantul_user is not None
     assert (
         client.post(
             f"/api/v1/incidents/{inc_id}/assign",
-            headers=koor_bantul_hdr,
+            headers=spv_bantul_hdr,
             json={"technician_id": tek_bantul_user.id, "reason": ""},
         ).status_code
         == 422
     )
     reassign_resp = client.post(
         f"/api/v1/incidents/{inc_id}/assign",
-        headers=koor_bantul_hdr,
+        headers=spv_bantul_hdr,
         json={"technician_id": tek_bantul_user.id, "reason": "Konfirmasi penugasan lapangan UAT"},
     )
     assert reassign_resp.status_code == 200
     detail_after_assign = client.get(
-        f"/api/v1/incidents/{inc_id}", headers=koor_bantul_hdr
+        f"/api/v1/incidents/{inc_id}", headers=spv_bantul_hdr
     ).get_json()["data"]
     assert len(detail_after_assign["assignments"]) == 2  # Histori assignment lama dipertahankan
 

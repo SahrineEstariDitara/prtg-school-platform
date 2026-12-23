@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select
@@ -11,10 +11,12 @@ from werkzeug.security import generate_password_hash
 from app import create_app
 from app.config import settings
 from app.infrastructure.database import db
+from app.infrastructure.database.extensions import utcnow
 from app.infrastructure.database.seed import seed_baseline_data
 from app.modules.auth.models import ROLE_TEKNISI, Role
 from app.modules.incidents.models import INCIDENT_ACKNOWLEDGED, INCIDENT_RESOLVED, Incident
 from app.modules.incidents.service import correlate_down_schools
+from app.modules.notifications.models import NotificationLog
 from app.modules.regions.models import Region, UserRegion
 from app.modules.responses.models import ResponseLog
 from app.modules.schools.models import PrtgDevice, PrtgSensor, School
@@ -178,9 +180,24 @@ def test_offline_draft_sync_is_idempotent_rejects_disallowed_ops_and_detects_con
 
 
 def test_device_token_registration_and_notification_inbox_logging(sync_env):
-    """TC-13 / FR-011 / FR-025: push routed to registered technician device and visible in inbox."""
+    """TC-13 / FR-011 / FR-025: push routed to registered technician device and visible in inbox (48h window)."""
     client = sync_env["client"]
     headers = sync_env["headers"]
+
+    # Insert an old notification (72h ago) that MUST be filtered out of the 48h inbox window
+    user_id = db.session.scalar(select(User.id).where(User.username == "tek_sync"))
+    assert user_id is not None
+    old_log = NotificationLog(
+        recipient_user_id=user_id,
+        incident_id=sync_env["incident_id"],
+        event_type="incident.assigned",
+        dedup_key="old-72h-notif",
+        provider="fcm",
+        provider_status="no_token",
+        created_at=utcnow() - timedelta(hours=72),
+    )
+    db.session.add(old_log)
+    db.session.commit()
 
     inbox = client.get("/api/v1/notifications", headers=headers)
     assert inbox.status_code == 200
@@ -189,3 +206,4 @@ def test_device_token_registration_and_notification_inbox_logging(sync_env):
     assert items[0]["event_type"] == "incident.assigned"
     assert items[0]["provider_status"] == "dry_run"
     assert items[0]["incident_id"] == sync_env["incident_id"]
+    assert all(item["dedup_key"] != "old-72h-notif" for item in items)

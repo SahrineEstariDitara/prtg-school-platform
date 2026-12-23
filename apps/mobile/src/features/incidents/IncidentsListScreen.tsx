@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
-import { incidentsApi } from '../../shared/api/endpoints';
+import { incidentsApi, monitoringApi } from '../../shared/api/endpoints';
 import { getCacheEntry, setCacheEntry } from '../../shared/storage/localDb';
 import { mergeUniqueById } from '../../shared/hooks/listHelpers';
 import { useAuth } from '../auth/AuthContext';
@@ -19,8 +19,33 @@ import {
   OfflineBanner,
 } from '../../shared/components';
 import { colors, spacing } from '../../shared/theme/tokens';
-import type { IncidentStatus, IncidentSummary } from '../../shared/types/domain';
+import type {
+  IncidentStatus,
+  IncidentSummary,
+  NetworkStatus,
+  RegionRef,
+} from '../../shared/types/domain';
 import { formatDateTime } from '../../shared/hooks/formatters';
+
+const NETWORK_PRIORITY_RANK: Record<NetworkStatus, number> = {
+  offline: 0,
+  warning: 1,
+  unknown: 2,
+  online: 3,
+};
+
+function accentBorderForStatus(status: NetworkStatus): string {
+  switch (status) {
+    case 'offline':
+      return colors.offlineDot;
+    case 'warning':
+      return colors.warningDot;
+    case 'online':
+      return colors.onlineDot;
+    default:
+      return colors.borderStrong;
+  }
+}
 
 const STATUS_FILTERS: Array<{ value: '' | IncidentStatus; label: string }> = [
   { value: '', label: 'Semua' },
@@ -43,7 +68,13 @@ const IncidentRow = React.memo(function IncidentRow({ incident, onPress }: Incid
   const handlePress = useCallback(() => onPress(incident.id), [onPress, incident.id]);
 
   return (
-    <Card onPress={handlePress} style={styles.rowCard}>
+    <Card
+      onPress={handlePress}
+      style={[
+        styles.rowCard,
+        { borderLeftWidth: 4, borderLeftColor: accentBorderForStatus(incident.network_status) },
+      ]}
+    >
       <View style={styles.rowBetween}>
         <AppText variant="bodyBold" style={styles.flexOne}>
           {incident.school.name}
@@ -73,6 +104,8 @@ export function IncidentsListScreen() {
   const { isOnline, pendingCount } = useSync();
 
   const [statusFilter, setStatusFilter] = useState<'' | IncidentStatus>('');
+  const [regionFilter, setRegionFilter] = useState<number | null>(null);
+  const [regions, setRegions] = useState<RegionRef[]>([]);
   const [assignedToMe, setAssignedToMe] = useState(capabilities.roleCode === 'teknisi');
   const [items, setItems] = useState<IncidentSummary[]>([]);
   const [total, setTotal] = useState(0);
@@ -82,6 +115,26 @@ export function IncidentsListScreen() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const fetchingMoreRef = useRef(false);
+
+  useEffect(() => {
+    if (!capabilities.isGlobalScope) {
+      return;
+    }
+    let mounted = true;
+    monitoringApi
+      .summaryByRegion()
+      .then((res) => {
+        if (mounted) {
+          setRegions(res.by_region.map((b) => b.region));
+        }
+      })
+      .catch(() => {
+        // Region chips remain optional if offline
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [capabilities.isGlobalScope]);
 
   const fetchIncidents = useCallback(
     async (nextPage: number, replace: boolean) => {
@@ -96,14 +149,15 @@ export function IncidentsListScreen() {
       try {
         const res = await incidentsApi.list({
           status: statusFilter || undefined,
+          region_id: regionFilter ?? undefined,
           assigned_to_me: assignedToMe || undefined,
           page: nextPage,
-          per_page: 25,
+          per_page: assignedToMe ? 50 : 25,
         });
         setTotal(res.pagination.total);
         setPage(nextPage);
         setItems((prev) => (replace ? res.items : mergeUniqueById(prev, res.items)));
-        if (nextPage === 1 && !statusFilter) {
+        if (nextPage === 1 && !statusFilter && regionFilter === null) {
           await setCacheEntry(CACHE_KEY_INCIDENTS, res.items);
         }
       } catch (err) {
@@ -123,7 +177,7 @@ export function IncidentsListScreen() {
         setLoadingMore(false);
       }
     },
-    [statusFilter, assignedToMe],
+    [statusFilter, regionFilter, assignedToMe],
   );
 
   useEffect(() => {
@@ -153,6 +207,16 @@ export function IncidentsListScreen() {
 
   const keyExtractor = useCallback((item: IncidentSummary) => String(item.id), []);
 
+  const hideOnlineInMyTasks = assignedToMe && statusFilter !== 'resolved';
+  const visibleItems = [...items]
+    .filter((inc) => (hideOnlineInMyTasks ? inc.network_status !== 'online' : true))
+    .sort((a, b) => {
+      const rankDiff =
+        (NETWORK_PRIORITY_RANK[a.network_status] ?? 9) -
+        (NETWORK_PRIORITY_RANK[b.network_status] ?? 9);
+      return rankDiff !== 0 ? rankDiff : b.id - a.id;
+    });
+
   return (
     <View style={styles.root}>
       <View style={styles.controls}>
@@ -171,6 +235,27 @@ export function IncidentsListScreen() {
             />
           </View>
         ) : null}
+        {capabilities.isGlobalScope && regions.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipScroll}
+          >
+            <ChipFilter
+              label="Semua Wilayah"
+              selected={regionFilter === null}
+              onPress={() => setRegionFilter(null)}
+            />
+            {regions.map((reg) => (
+              <ChipFilter
+                key={reg.id}
+                label={reg.name}
+                selected={regionFilter === reg.id}
+                onPress={() => setRegionFilter(reg.id)}
+              />
+            ))}
+          </ScrollView>
+        ) : null}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -186,7 +271,9 @@ export function IncidentsListScreen() {
           ))}
         </ScrollView>
         <AppText variant="caption" color={colors.textSecondary}>
-          Menampilkan {items.length} dari {total} incident
+          {hideOnlineInMyTasks
+            ? `Menampilkan ${visibleItems.length} tugas aktif (sekolah sudah online disembunyikan)`
+            : `Menampilkan ${visibleItems.length} dari ${total} incident`}
         </AppText>
       </View>
 
@@ -196,7 +283,7 @@ export function IncidentsListScreen() {
         <ErrorState message={errorMsg} onRetry={() => fetchIncidents(1, true)} />
       ) : (
         <FlashList
-          data={items}
+          data={visibleItems}
           renderItem={renderItem}
           keyExtractor={keyExtractor}
           contentContainerStyle={styles.listContent}

@@ -58,29 +58,20 @@ export function validateAttachmentFile(params: {
 }
 
 /**
- * Validasi aturan scope wilayah per role sesuai ADR-012:
- * - admin & supervisor_utama: global (region_ids boleh kosong)
- * - supervisor_wilayah & koordinator_teknisi: wajib tepat 1 wilayah
- * - teknisi: wajib minimal 1 wilayah (boleh multi-wilayah)
+ * Validasi aturan scope wilayah per role sesuai rancangan 3 role Proposal Skripsi (Tabel 3.1):
+ * - admin: global (seluruh wilayah, region_ids boleh kosong)
+ * - supervisor & teknisi: wajib minimal 1 wilayah tugas yang ditetapkan
  */
 export function validateRoleRegionScope(
   roleCode: RoleCode,
   regionIds: number[],
 ): ValidationResult {
   const uniqueIds = Array.from(new Set(regionIds));
-  if (roleCode === 'supervisor_wilayah' || roleCode === 'koordinator_teknisi') {
-    if (uniqueIds.length !== 1) {
-      return {
-        valid: false,
-        message: `Role '${roleCode}' wajib memiliki tepat 1 wilayah tugas (ADR-012).`,
-      };
-    }
-  }
-  if (roleCode === 'teknisi') {
+  if (roleCode === 'supervisor' || roleCode === 'teknisi') {
     if (uniqueIds.length < 1) {
       return {
         valid: false,
-        message: "Role 'teknisi' wajib memiliki minimal 1 wilayah tugas (ADR-012).",
+        message: `Role '${roleCode}' wajib memiliki minimal 1 wilayah tugas.`,
       };
     }
   }

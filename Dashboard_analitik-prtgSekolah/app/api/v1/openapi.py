@@ -74,9 +74,7 @@ def build_openapi_spec() -> dict:
                             "type": "string",
                             "enum": [
                                 "admin",
-                                "supervisor_utama",
-                                "supervisor_wilayah",
-                                "koordinator_teknisi",
+                                "supervisor",
                                 "teknisi",
                             ],
                         },
@@ -220,7 +218,7 @@ def build_openapi_spec() -> dict:
             "/roles": {
                 "get": {
                     "tags": ["Admin"],
-                    "summary": "Daftar 5 role tetap sistem",
+                    "summary": "Daftar 3 role tetap sistem",
                     "security": bearer_sec,
                     "responses": {"200": {"description": "Daftar role"}},
                 }

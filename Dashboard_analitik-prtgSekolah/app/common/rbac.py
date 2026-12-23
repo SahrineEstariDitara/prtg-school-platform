@@ -14,15 +14,13 @@ from app.config import settings
 from app.infrastructure.database import db
 from app.modules.auth.models import (
     ROLE_ADMIN,
-    ROLE_KOORDINATOR_TEKNISI,
-    ROLE_SUPERVISOR_UTAMA,
-    ROLE_SUPERVISOR_WILAYAH,
+    ROLE_SUPERVISOR,
     ROLE_TEKNISI,
 )
 from app.modules.users.models import User
 
-# Strict MVP 1.0 permission matrix (ADR-011):
-# Admin NEVER receives `incidents.verify`.
+# Strict 3-role permission matrix (Proposal Skripsi Tabel 3.1):
+# Admin and Teknisi NEVER receive `incidents.verify`.
 ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     ROLE_ADMIN: (
         "users.manage",
@@ -35,28 +33,12 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "duty.manage",
         "audit.view",
     ),
-    ROLE_SUPERVISOR_UTAMA: (
-        "monitoring.view_all",
+    ROLE_SUPERVISOR: (
         "monitoring.view_scope",
         "incidents.view_scope",
         "assignments.manage",
         "duty.manage",
         "incidents.verify",
-        "audit.view_operational",
-    ),
-    ROLE_SUPERVISOR_WILAYAH: (
-        "monitoring.view_scope",
-        "incidents.view_scope",
-        "assignments.manage",
-        "duty.manage",
-        "incidents.verify",
-        "audit.view_operational",
-    ),
-    ROLE_KOORDINATOR_TEKNISI: (
-        "monitoring.view_scope",
-        "incidents.view_scope",
-        "assignments.manage",
-        "duty.manage",
         "audit.view_operational",
     ),
     ROLE_TEKNISI: (
@@ -67,9 +49,9 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     ),
 }
 
-GLOBAL_SCOPE_ROLES = {ROLE_ADMIN, ROLE_SUPERVISOR_UTAMA}
-SINGLE_REGION_ROLES = {ROLE_SUPERVISOR_WILAYAH, ROLE_KOORDINATOR_TEKNISI}
-MULTI_REGION_ROLES = {ROLE_TEKNISI}
+GLOBAL_SCOPE_ROLES = {ROLE_ADMIN}
+SINGLE_REGION_ROLES: set[str] = set()
+MULTI_REGION_ROLES = {ROLE_SUPERVISOR, ROLE_TEKNISI}
 
 
 def get_role_permissions(role_code: str) -> list[str]:
@@ -83,7 +65,7 @@ def user_has_permission(user: User, permission: str) -> bool:
 
 
 def resolve_user_region_ids(user: User) -> Optional[list[int]]:
-    """Return None for global roles (Admin / Supervisor Utama), else explicit region IDs."""
+    """Return None for global roles (Admin), else explicit region IDs."""
     if user.role and user.role.code in GLOBAL_SCOPE_ROLES:
         return None
     return sorted({ur.region_id for ur in (user.user_regions or [])})

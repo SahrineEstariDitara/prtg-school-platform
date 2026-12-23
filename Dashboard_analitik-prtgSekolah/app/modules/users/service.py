@@ -1,4 +1,4 @@
-"""User administration service enforcing 5 fixed roles & ADR-012 multi-region rules (FR-021, FR-022)."""
+"""User administration service enforcing 3 fixed roles (Admin, Supervisor, Teknisi) & region scope rules."""
 
 from __future__ import annotations
 
@@ -99,7 +99,7 @@ def create_user(session: Session, payload: dict[str, Any], *, actor_id: int) -> 
         raise ValidationError("Password wajib diisi minimal 6 karakter.")
     if role_code not in FIXED_ROLE_CODES:
         raise ValidationError(
-            "role_code harus salah satu dari lima role tetap.",
+            "role_code harus salah satu dari tiga role tetap (admin, supervisor, teknisi).",
             details=[{"field": "role_code", "allowed": list(FIXED_ROLE_CODES)}],
         )
 
@@ -196,7 +196,7 @@ def update_user(
         new_role_code = str(payload["role_code"] or "").strip()
         if new_role_code not in FIXED_ROLE_CODES:
             raise ValidationError(
-                "role_code harus salah satu dari lima role tetap.",
+                "role_code harus salah satu dari tiga role tetap (admin, supervisor, teknisi).",
                 details=[{"field": "role_code", "allowed": list(FIXED_ROLE_CODES)}],
             )
         role = session.scalar(select(Role).where(Role.code == new_role_code))

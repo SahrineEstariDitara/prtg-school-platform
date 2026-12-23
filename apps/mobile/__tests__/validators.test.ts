@@ -32,23 +32,18 @@ describe('Client form validators (ADR-012 & FR-010/013/017)', () => {
     ).toBe(false);
   });
 
-  test('Role-region validator strictly enforces ADR-012 rules', () => {
-    // Supervisor Wilayah & Koordinator Teknisi: exact 1 region
-    expect(validateRoleRegionScope('supervisor_wilayah', []).valid).toBe(false);
-    expect(validateRoleRegionScope('supervisor_wilayah', [1, 2]).valid).toBe(false);
-    expect(validateRoleRegionScope('supervisor_wilayah', [1]).valid).toBe(true);
+  test('Role-region validator strictly enforces 3-role Proposal Skripsi rules', () => {
+    // Supervisor: >= 1 region
+    expect(validateRoleRegionScope('supervisor', []).valid).toBe(false);
+    expect(validateRoleRegionScope('supervisor', [1]).valid).toBe(true);
+    expect(validateRoleRegionScope('supervisor', [1, 2]).valid).toBe(true);
 
-    expect(validateRoleRegionScope('koordinator_teknisi', []).valid).toBe(false);
-    expect(validateRoleRegionScope('koordinator_teknisi', [2, 3]).valid).toBe(false);
-    expect(validateRoleRegionScope('koordinator_teknisi', [2]).valid).toBe(true);
-
-    // Teknisi: >= 1 region (multi-region allowed)
+    // Teknisi: >= 1 region
     expect(validateRoleRegionScope('teknisi', []).valid).toBe(false);
     expect(validateRoleRegionScope('teknisi', [1]).valid).toBe(true);
     expect(validateRoleRegionScope('teknisi', [1, 2, 3]).valid).toBe(true);
 
-    // Admin & Supervisor Utama: global (0 regions allowed)
+    // Admin: global (0 regions allowed)
     expect(validateRoleRegionScope('admin', []).valid).toBe(true);
-    expect(validateRoleRegionScope('supervisor_utama', []).valid).toBe(true);
   });
 });

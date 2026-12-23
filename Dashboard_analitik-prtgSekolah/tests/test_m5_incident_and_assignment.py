@@ -15,9 +15,7 @@ from app.infrastructure.database.seed import seed_baseline_data
 from app.modules.assignments.models import IncidentAssignment
 from app.modules.auth.models import (
     ROLE_ADMIN,
-    ROLE_KOORDINATOR_TEKNISI,
-    ROLE_SUPERVISOR_UTAMA,
-    ROLE_SUPERVISOR_WILAYAH,
+    ROLE_SUPERVISOR,
     ROLE_TEKNISI,
     Role,
 )
@@ -71,10 +69,8 @@ def m5_env():
             return u
 
         now = datetime(2026, 11, 21, 10, 0, 0, tzinfo=timezone.utc)
-        mk_user("sup_utama", ROLE_SUPERVISOR_UTAMA, [])
-        mk_user("sup_bantul", ROLE_SUPERVISOR_WILAYAH, ["bantul"])
-        mk_user("koor_bantul", ROLE_KOORDINATOR_TEKNISI, ["bantul"])
-        mk_user("koor_sleman", ROLE_KOORDINATOR_TEKNISI, ["sleman"])
+        mk_user("sup_bantul", ROLE_SUPERVISOR, ["bantul"])
+        mk_user("sup_sleman", ROLE_SUPERVISOR, ["sleman"])
 
         # Two on-duty technicians in Bantul with EQUAL workload (0) to test tie-breaker:
         # tek_recent was assigned 1 hour ago; tek_older was assigned 5 hours ago -> tek_older MUST win!
@@ -161,14 +157,14 @@ def test_correlation_deduplicates_multi_sensor_and_applies_tie_breaker_and_unass
 
 
 def test_manual_reassignment_enforces_scope_requires_reason_and_preserves_history(m5_env):
-    """TC-07 & AC-07: Koordinator reassigns in-scope with reason; history kept; Admin/out-of-scope -> 403."""
+    """TC-07 & KF-04: Supervisor reassigns in-scope with reason; history kept; Admin/out-of-scope -> 403."""
     correlate_down_schools(db.session, now=m5_env["now"])
     inc_bantul = db.session.scalar(select(Incident).where(Incident.school_id == m5_env["sch_bantul"].id))
     assert inc_bantul is not None
 
     client = m5_env["client"]
-    koor_bantul_h = _auth_headers(client, "koor_bantul")
-    koor_sleman_h = _auth_headers(client, "koor_sleman")
+    sup_bantul_h = _auth_headers(client, "sup_bantul")
+    sup_sleman_h = _auth_headers(client, "sup_sleman")
     admin_h = _auth_headers(client, "admin_m5")
 
     # Admin CANNOT assign (403)
@@ -181,11 +177,11 @@ def test_manual_reassignment_enforces_scope_requires_reason_and_preserves_histor
         == 403
     )
 
-    # Out-of-scope Koordinator Sleman CANNOT assign Bantul incident (403)
+    # Out-of-scope Supervisor Sleman CANNOT assign Bantul incident (403)
     assert (
         client.post(
             f"/api/v1/incidents/{inc_bantul.id}/assign",
-            headers=koor_sleman_h,
+            headers=sup_sleman_h,
             json={"technician_id": m5_env["tek_recent"].id, "reason": "Cross region"},
         ).status_code
         == 403
@@ -195,16 +191,16 @@ def test_manual_reassignment_enforces_scope_requires_reason_and_preserves_histor
     assert (
         client.post(
             f"/api/v1/incidents/{inc_bantul.id}/assign",
-            headers=koor_bantul_h,
+            headers=sup_bantul_h,
             json={"technician_id": m5_env["tek_recent"].id, "reason": "   "},
         ).status_code
         == 422
     )
 
-    # Valid reassignment by Koordinator Bantul
+    # Valid reassignment by Supervisor Bantul
     res = client.post(
         f"/api/v1/incidents/{inc_bantul.id}/assign",
-        headers=koor_bantul_h,
+        headers=sup_bantul_h,
         json={"technician_id": m5_env["tek_recent"].id, "reason": "Teknisi awal sedang ke lokasi lain"},
     )
     assert res.status_code == 200
@@ -220,7 +216,7 @@ def test_manual_reassignment_enforces_scope_requires_reason_and_preserves_histor
     assert assignments[0].is_active is False and assignments[0].ended_at is not None
     assert assignments[1].is_active is True and assignments[1].technician_id == m5_env["tek_recent"].id
 
-    # Koordinator can query technician workload list
-    techs_resp = client.get("/api/v1/technicians", headers=koor_bantul_h)
+    # Supervisor can query technician workload list
+    techs_resp = client.get("/api/v1/technicians", headers=sup_bantul_h)
     assert techs_resp.status_code == 200
     assert techs_resp.get_json()["data"]["total"] == 2

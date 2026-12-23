@@ -123,10 +123,6 @@ export function UsersAdminScreen() {
   }, []);
 
   const toggleRegion = (regionId: number) => {
-    if (roleCode === 'supervisor_wilayah' || roleCode === 'koordinator_teknisi') {
-      setSelectedRegionIds([regionId]);
-      return;
-    }
     setSelectedRegionIds((prev) =>
       prev.includes(regionId) ? prev.filter((id) => id !== regionId) : [...prev, regionId],
     );
@@ -143,11 +139,10 @@ export function UsersAdminScreen() {
       return;
     }
 
-    const regionIdsToSend =
-      roleCode === 'admin' || roleCode === 'supervisor_utama' ? [] : selectedRegionIds;
+    const regionIdsToSend = roleCode === 'admin' ? [] : selectedRegionIds;
     const scopeCheck = validateRoleRegionScope(roleCode, regionIdsToSend);
     if (!scopeCheck.valid) {
-      setFormError(scopeCheck.message ?? 'Konfigurasi wilayah tidak sesuai ADR-012.');
+      setFormError(scopeCheck.message ?? 'Konfigurasi wilayah tidak valid.');
       return;
     }
 
@@ -196,7 +191,7 @@ export function UsersAdminScreen() {
     return <ErrorState message={errorMsg} onRetry={loadAll} />;
   }
 
-  const needsRegionPicker = roleCode !== 'admin' && roleCode !== 'supervisor_utama';
+  const needsRegionPicker = roleCode !== 'admin';
 
   return (
     <View style={styles.root}>
@@ -245,7 +240,7 @@ export function UsersAdminScreen() {
           />
 
           <AppText variant="captionBold" color={colors.textSecondary}>
-            Pilih Role (5 Role Tetap)
+            Pilih Role (3 Role Tetap)
           </AppText>
           <View style={styles.chipWrap}>
             {roles.map((r) => (
@@ -255,13 +250,8 @@ export function UsersAdminScreen() {
                 selected={roleCode === r.code}
                 onPress={() => {
                   setRoleCode(r.code);
-                  if (r.code === 'admin' || r.code === 'supervisor_utama') {
+                  if (r.code === 'admin') {
                     setSelectedRegionIds([]);
-                  } else if (
-                    (r.code === 'supervisor_wilayah' || r.code === 'koordinator_teknisi') &&
-                    selectedRegionIds.length > 1
-                  ) {
-                    setSelectedRegionIds([selectedRegionIds[0]]);
                   }
                 }}
               />
@@ -271,9 +261,7 @@ export function UsersAdminScreen() {
           {needsRegionPicker ? (
             <View style={styles.regionBox}>
               <AppText variant="captionBold" color={colors.textSecondary}>
-                Pilih Wilayah Tugas (
-                {roleCode === 'teknisi' ? 'Minimal 1, boleh multi-wilayah' : 'Wajib tepat 1 wilayah'}
-                )
+                Pilih Wilayah Tugas (Minimal 1 wilayah)
               </AppText>
               <View style={styles.chipWrap}>
                 {regions.map((reg) => (

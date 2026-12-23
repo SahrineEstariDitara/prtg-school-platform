@@ -54,7 +54,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       blockedPermissions: ['android.permission.RECORD_AUDIO'],
       adaptiveIcon: {
         foregroundImage: './assets/android-icon-foreground.png',
-        backgroundColor: '#1D4ED8',
+        backgroundColor: '#161A52',
       },
       ...(hasGoogleServices ? { googleServicesFile: './google-services.json' } : {}),
     },

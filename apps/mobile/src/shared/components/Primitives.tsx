@@ -15,7 +15,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radius, spacing, typography } from '../theme/tokens';
+import { colors, radius, shadows, spacing, typography } from '../theme/tokens';
 
 export type TextVariant = keyof typeof typography;
 
@@ -300,7 +300,7 @@ const buttonVariantStyles: Record<
   },
   ghost: {
     container: { backgroundColor: 'transparent', borderColor: 'transparent' },
-    textColor: colors.primary,
+    textColor: colors.accentBlue,
   },
 };
 
@@ -320,6 +320,7 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     borderWidth: 1,
     borderColor: colors.border,
+    ...shadows.card,
   },
   cardPressed: {
     opacity: 0.92,
@@ -355,7 +356,7 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   input: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.surfaceAlt,
     borderWidth: 1,
     borderColor: colors.borderStrong,
     borderRadius: radius.md,

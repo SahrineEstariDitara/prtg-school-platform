@@ -151,7 +151,9 @@ function BaseBadge({ spec, testID }: { spec: BadgeSpec; testID?: string }) {
       ]}
     >
       <Ionicons name={spec.icon} size={13} color={spec.text} style={styles.icon} />
-      <Text style={[typography.badge, { color: spec.text }]}>{spec.label}</Text>
+      <Text numberOfLines={1} style={[typography.badge, styles.badgeText, { color: spec.text }]}>
+        {spec.label}
+      </Text>
     </View>
   );
 }
@@ -277,10 +279,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
-    paddingHorizontal: spacing.sm,
+    flexShrink: 0,
+    paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: radius.pill,
     borderWidth: 1,
+  },
+  badgeText: {
+    flexShrink: 0,
   },
   icon: {
     marginRight: 4,

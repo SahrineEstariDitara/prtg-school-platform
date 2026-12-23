@@ -16,7 +16,7 @@ interface AdminTile {
 const ADMIN_TILES: AdminTile[] = [
   {
     title: 'Manajemen Pengguna & Role',
-    subtitle: 'Buat/edit akun, aktif/nonaktif, atur 5 role tetap & scope wilayah (ADR-012).',
+    subtitle: 'Buat/edit akun, aktif/nonaktif, atur 3 role tetap (Admin, Supervisor, Teknisi) & wilayah.',
     icon: 'people-outline',
     route: '/admin/users',
   },
@@ -50,8 +50,8 @@ export function AdminMenuScreen() {
           Panel Administrasi Sistem
         </AppText>
         <AppText variant="caption" color={colors.textSecondary}>
-          Sesuai ADR-011, Admin mengelola akun, wilayah, recovery policy, dan audit log dengan
-          akses incident read-only (verifikasi dilakukan oleh Supervisor Wilayah / Supervisor Utama).
+          Admin mengelola akun, wilayah, recovery policy, dan audit log dengan akses pemantauan
+          dan riwayat gangguan seluruh wilayah (verifikasi dilakukan oleh Supervisor).
         </AppText>
       </Card>
 

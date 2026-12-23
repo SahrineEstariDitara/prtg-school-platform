@@ -21,11 +21,31 @@ import {
   ScreenContainer,
 } from '../../shared/components';
 import { colors, radius, spacing } from '../../shared/theme/tokens';
-import type { IncidentSummary, MonitoringRegionSummary } from '../../shared/types/domain';
+import type { IncidentSummary, MonitoringRegionSummary, NetworkStatus } from '../../shared/types/domain';
 import { formatDateTime } from '../../shared/hooks/formatters';
 
 const CACHE_KEY_DASHBOARD = 'dashboard_summary_v1';
 const CACHE_KEY_PRIORITY_INCIDENTS = 'dashboard_priority_incidents_v1';
+
+const NETWORK_PRIORITY_RANK: Record<NetworkStatus, number> = {
+  offline: 0,
+  warning: 1,
+  unknown: 2,
+  online: 3,
+};
+
+function accentBorderForStatus(status: NetworkStatus): string {
+  switch (status) {
+    case 'offline':
+      return colors.offlineDot;
+    case 'warning':
+      return colors.warningDot;
+    case 'online':
+      return colors.onlineDot;
+    default:
+      return colors.borderStrong;
+  }
+}
 
 export function DashboardScreen() {
   const router = useRouter();
@@ -51,12 +71,10 @@ export function DashboardScreen() {
       try {
         const incidentQuery =
           capabilities.roleCode === 'teknisi'
-            ? { assigned_to_me: true, per_page: 10 }
+            ? { assigned_to_me: true, per_page: 50 }
             : capabilities.canVerifyIncident
-              ? { status: 'pending_verification', per_page: 10 }
-              : capabilities.roleCode === 'koordinator_teknisi'
-                ? { status: 'unassigned', per_page: 10 }
-                : { per_page: 10 };
+              ? { status: 'pending_verification', per_page: 25 }
+              : { per_page: 50 };
 
         const [sumRes, incRes] = await Promise.all([
           monitoringApi.summaryByRegion(),
@@ -114,30 +132,73 @@ export function DashboardScreen() {
       ? 'Tugas Aktif Saya'
       : capabilities.canVerifyIncident
         ? 'Antrean Verifikasi Supervisor'
-        : capabilities.roleCode === 'koordinator_teknisi'
-          ? 'Incident Belum Ditugaskan (Unassigned)'
-          : 'Incident Terbaru di Scope';
+        : 'Incident Terbaru di Scope';
+
+  const activeSortedIncidents = [...priorityIncidents]
+    .filter((inc) => inc.incident_status !== 'resolved')
+    .sort((a, b) => {
+      const rankDiff =
+        (NETWORK_PRIORITY_RANK[a.network_status] ?? 9) -
+        (NETWORK_PRIORITY_RANK[b.network_status] ?? 9);
+      return rankDiff !== 0 ? rankDiff : b.id - a.id;
+    });
+
+  const isQueueRole = capabilities.canVerifyIncident;
+  const offlineOnlyIncidents = activeSortedIncidents.filter(
+    (inc) => inc.network_status === 'offline',
+  );
+  const warningOnlyIncidents = activeSortedIncidents.filter(
+    (inc) => inc.network_status === 'warning',
+  );
+
+  const displayedIncidents = isQueueRole
+    ? activeSortedIncidents.slice(0, 10)
+    : offlineOnlyIncidents.length > 0
+      ? offlineOnlyIncidents.slice(0, 10)
+      : warningOnlyIncidents.slice(0, 10);
+
+  const otherActiveCount = Math.max(activeSortedIncidents.length - displayedIncidents.length, 0);
+  const prioritySubtitle = isQueueRole
+    ? `${activeSortedIncidents.length} antrean aktif`
+    : offlineOnlyIncidents.length > 0
+      ? `${offlineOnlyIncidents.length} sekolah sedang offline${
+          otherActiveCount > 0 ? ` • ${otherActiveCount} lainnya di Semua` : ''
+        }`
+      : warningOnlyIncidents.length > 0
+        ? `Tidak ada sekolah offline • ${warningOnlyIncidents.length} sekolah berstatus warning`
+        : 'Seluruh sekolah pada tugas Anda saat ini sudah normal';
 
   return (
     <ScreenContainer refreshing={refreshing} onRefresh={() => loadData(true)}>
       <OfflineBanner isOnline={isOnline} pendingCount={pendingCount} />
 
-      <View style={styles.headerRow}>
-        <View style={styles.headerText}>
-          <AppText variant="h2">Halo, {user?.full_name ?? 'Pengguna'}</AppText>
-          <AppText variant="caption" color={colors.textSecondary}>
-            {capabilities.displayName} • Scope:{' '}
-            {capabilities.isGlobalScope
-              ? 'Semua Wilayah DIY'
-              : (user?.regions ?? []).map((r) => r.name).join(', ') || 'Regional'}
-          </AppText>
+      <View style={styles.heroCard}>
+        <View style={styles.headerRow}>
+          <View style={styles.headerText}>
+            <View style={styles.heroBrandRow}>
+              <View style={styles.heroLiveDot} />
+              <AppText variant="badge" color={colors.navyMutedText} style={styles.heroBrandLabel}>
+                NETWORK MONITORING SEKOLAH
+              </AppText>
+            </View>
+            <AppText variant="h2" color={colors.textInverse}>
+              Halo, {user?.full_name ?? 'Pengguna'}
+            </AppText>
+            <AppText variant="caption" color={colors.navyMutedText}>
+              {capabilities.displayName} • Scope:{' '}
+              {capabilities.isGlobalScope
+                ? 'Semua Wilayah DIY'
+                : (user?.regions ?? []).map((r) => r.name).join(', ') || 'Regional'}
+            </AppText>
+          </View>
+          <AppButton
+            label="Inbox"
+            variant="secondary"
+            icon="notifications-outline"
+            onPress={() => router.push('/notifications')}
+            style={styles.inboxBtn}
+          />
         </View>
-        <AppButton
-          label="Inbox"
-          variant="secondary"
-          icon="notifications-outline"
-          onPress={() => router.push('/notifications')}
-        />
       </View>
 
       {cachedAt ? (
@@ -154,50 +215,74 @@ export function DashboardScreen() {
           />
 
           <View style={styles.kpiGrid}>
-            <Card style={[styles.kpiCard, styles.kpiOffline]}>
-              <AppText variant="captionBold" color={colors.offlineText}>
-                Jaringan Offline
-              </AppText>
-              <AppText variant="h1" color={colors.offlineText}>
+            <Card style={styles.kpiCard}>
+              <View style={styles.kpiTopRow}>
+                <AppText variant="captionBold" color={colors.textPrimary} style={styles.flexOne}>
+                  Jaringan Offline
+                </AppText>
+                <View style={[styles.kpiDotHalo, { backgroundColor: colors.offlineBg }]}>
+                  <View style={[styles.kpiDotCore, { backgroundColor: colors.offlineDot }]} />
+                </View>
+              </View>
+              <AppText variant="h1" color={colors.offlineDot}>
                 {summary.counts.offline}
               </AppText>
-              <AppText variant="caption" color={colors.textSecondary}>
+              <View style={styles.kpiDivider} />
+              <AppText variant="caption" color={colors.textMuted}>
                 Dari {summary.total_schools} sekolah
               </AppText>
             </Card>
 
-            <Card style={[styles.kpiCard, styles.kpiIncident]}>
-              <AppText variant="captionBold" color={colors.purpleText}>
-                Incident Aktif
-              </AppText>
+            <Card style={styles.kpiCard}>
+              <View style={styles.kpiTopRow}>
+                <AppText variant="captionBold" color={colors.textPrimary} style={styles.flexOne}>
+                  Incident Aktif
+                </AppText>
+                <View style={[styles.kpiDotHalo, { backgroundColor: colors.purpleBg }]}>
+                  <View style={[styles.kpiDotCore, { backgroundColor: colors.purpleDot }]} />
+                </View>
+              </View>
               <AppText variant="h1" color={colors.purpleText}>
                 {summary.active_incidents}
               </AppText>
-              <AppText variant="caption" color={colors.textSecondary}>
+              <View style={styles.kpiDivider} />
+              <AppText variant="caption" color={colors.textMuted}>
                 Terpisah dari status PRTG
               </AppText>
             </Card>
 
-            <Card style={[styles.kpiCard, styles.kpiOnline]}>
-              <AppText variant="captionBold" color={colors.onlineText}>
-                Jaringan Online
-              </AppText>
-              <AppText variant="h1" color={colors.onlineText}>
+            <Card style={styles.kpiCard}>
+              <View style={styles.kpiTopRow}>
+                <AppText variant="captionBold" color={colors.textPrimary} style={styles.flexOne}>
+                  Jaringan Online
+                </AppText>
+                <View style={[styles.kpiDotHalo, { backgroundColor: colors.onlineBg }]}>
+                  <View style={[styles.kpiDotCore, { backgroundColor: colors.onlineDot }]} />
+                </View>
+              </View>
+              <AppText variant="h1" color={colors.onlineDot}>
                 {summary.counts.online}
               </AppText>
-              <AppText variant="caption" color={colors.textSecondary}>
+              <View style={styles.kpiDivider} />
+              <AppText variant="caption" color={colors.textMuted}>
                 {onlinePct}% normal
               </AppText>
             </Card>
 
-            <Card style={[styles.kpiCard, styles.kpiWarn]}>
-              <AppText variant="captionBold" color={colors.warningText}>
-                Warning / Unknown
-              </AppText>
-              <AppText variant="h1" color={colors.warningText}>
+            <Card style={styles.kpiCard}>
+              <View style={styles.kpiTopRow}>
+                <AppText variant="captionBold" color={colors.textPrimary} style={styles.flexOne}>
+                  Warning / Unknown
+                </AppText>
+                <View style={[styles.kpiDotHalo, { backgroundColor: colors.warningBg }]}>
+                  <View style={[styles.kpiDotCore, { backgroundColor: colors.warningDot }]} />
+                </View>
+              </View>
+              <AppText variant="h1" color={colors.amber}>
                 {summary.counts.warning} / {summary.counts.unknown}
               </AppText>
-              <AppText variant="caption" color={colors.textSecondary}>
+              <View style={styles.kpiDivider} />
+              <AppText variant="caption" color={colors.textMuted}>
                 Stale: {summary.stale_schools}
               </AppText>
             </Card>
@@ -220,7 +305,12 @@ export function DashboardScreen() {
       ) : null}
 
       <View style={styles.sectionHeader}>
-        <AppText variant="h3">{priorityTitle}</AppText>
+        <View style={styles.sectionTitleWrap}>
+          <AppText variant="h3">{priorityTitle}</AppText>
+          <AppText variant="caption" color={colors.textSecondary}>
+            {prioritySubtitle}
+          </AppText>
+        </View>
         <AppButton
           label="Semua"
           variant="ghost"
@@ -228,25 +318,32 @@ export function DashboardScreen() {
         />
       </View>
 
-      {priorityIncidents.length === 0 ? (
+      {displayedIncidents.length === 0 ? (
         <EmptyState
           icon="checkmark-circle-outline"
-          title="Tidak ada antrean prioritas saat ini"
-          subtitle="Tarik ke bawah untuk memperbarui data terbaru dari server."
+          title="Tidak ada sekolah offline saat ini"
+          subtitle={
+            otherActiveCount > 0
+              ? `Masih ada ${otherActiveCount} incident lama yang jaringannya sudah pulih di menu Semua.`
+              : 'Tarik ke bawah untuk memperbarui data terbaru dari server.'
+          }
         />
       ) : (
         <View style={styles.listStack}>
-          {priorityIncidents.slice(0, 5).map((inc) => (
+          {displayedIncidents.map((inc) => (
             <Card
               key={inc.id}
               onPress={() => router.push(`/incidents/${inc.id}`)}
-              style={styles.itemCard}
+              style={[
+                styles.itemCard,
+                { borderLeftWidth: 4, borderLeftColor: accentBorderForStatus(inc.network_status) },
+              ]}
             >
               <View style={styles.itemTop}>
                 <AppText variant="bodyBold" style={styles.flexOne}>
                   {inc.school.name}
                 </AppText>
-                <AppText variant="caption" color={colors.textMuted}>
+                <AppText variant="captionBold" color={colors.textMuted}>
                   #{inc.id}
                 </AppText>
               </View>
@@ -296,6 +393,28 @@ export function DashboardScreen() {
 }
 
 const styles = StyleSheet.create({
+  heroCard: {
+    backgroundColor: colors.navy,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.navyDeep,
+  },
+  heroBrandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 2,
+  },
+  heroLiveDot: {
+    width: 8,
+    height: 8,
+    borderRadius: radius.pill,
+    backgroundColor: colors.accentGreen,
+  },
+  heroBrandLabel: {
+    letterSpacing: 0.8,
+  },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -306,6 +425,11 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
+  inboxBtn: {
+    borderRadius: radius.pill,
+    borderColor: 'transparent',
+    paddingHorizontal: spacing.md,
+  },
   kpiGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -313,24 +437,32 @@ const styles = StyleSheet.create({
   },
   kpiCard: {
     width: '48.5%',
-    gap: 4,
+    gap: 6,
     padding: spacing.md,
+    backgroundColor: colors.surface,
   },
-  kpiOffline: {
-    borderColor: colors.offlineBorder,
-    backgroundColor: '#FFF5F5',
+  kpiTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.xs,
   },
-  kpiIncident: {
-    borderColor: colors.purpleBorder,
-    backgroundColor: '#FAF5FF',
+  kpiDotHalo: {
+    width: 24,
+    height: 24,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  kpiOnline: {
-    borderColor: colors.onlineBorder,
-    backgroundColor: '#F0FDF4',
+  kpiDotCore: {
+    width: 10,
+    height: 10,
+    borderRadius: radius.pill,
   },
-  kpiWarn: {
-    borderColor: colors.warningBorder,
-    backgroundColor: '#FFFBEB',
+  kpiDivider: {
+    height: 1,
+    backgroundColor: colors.border,
+    marginVertical: 2,
   },
   conflictCard: {
     borderColor: colors.offlineBorder,
@@ -342,6 +474,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: spacing.xs,
+    gap: spacing.sm,
+  },
+  sectionTitleWrap: {
+    flex: 1,
+    gap: 2,
   },
   listStack: {
     gap: spacing.sm,

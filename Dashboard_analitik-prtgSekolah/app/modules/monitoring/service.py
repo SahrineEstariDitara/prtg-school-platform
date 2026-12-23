@@ -7,6 +7,9 @@ Strict separation of domains (FR-008, AC-04, NFR-05):
 - Opsi A (approved M4): PRTG `Unusual` remains `raw_status="Unusual"` on sensor detail,
   but does NOT downgrade a healthy school to `warning` unless the sensor is explicitly listed
   as a required sensor in `SchoolRecoveryPolicy`.
+- Web-Dashboard parity: a school is classified as `offline` ONLY when it has offline sensor(s)
+  and NO online sensors (all sensors down / unreachable). If a school still has at least one
+  online sensor alongside offline sensor(s) (partial sensor down), it is classified as `warning`.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.config import settings
 from app.integrations.prtg.normalizer import is_telemetry_stale
 from app.modules.incidents.models import INCIDENT_RESOLVED, Incident
+from app.modules.regions.models import Region
 from app.modules.schools.models import (
     NETWORK_STATUS_OFFLINE,
     NETWORK_STATUS_ONLINE,
@@ -30,6 +34,7 @@ from app.modules.schools.models import (
     School,
     SchoolRecoveryPolicy,
 )
+from app.modules.schools.normalizer import FALLBACK_REGION_CODE
 
 
 def _effective_sensor_status_for_school(
@@ -70,7 +75,11 @@ def compute_school_network_status(
 
     statuses = {_effective_sensor_status_for_school(s, req_ids) for s in sensor_list}
     if NETWORK_STATUS_OFFLINE in statuses:
-        network_status = NETWORK_STATUS_OFFLINE
+        if NETWORK_STATUS_ONLINE in statuses:
+            # Partial sensor down (still has active online sensor) -> warning, matching web dashboard
+            network_status = NETWORK_STATUS_WARNING
+        else:
+            network_status = NETWORK_STATUS_OFFLINE
     elif NETWORK_STATUS_WARNING in statuses:
         network_status = NETWORK_STATUS_WARNING
     elif statuses == {NETWORK_STATUS_UNKNOWN}:
@@ -111,8 +120,10 @@ class MonitoringService:
     def _base_school_query(self):
         return (
             select(School)
-            .where(School.is_active.is_(True))
+            .join(Region, School.region_id == Region.id)
+            .where(School.is_active.is_(True), Region.code != FALLBACK_REGION_CODE)
             .options(
+                selectinload(School.region),
                 selectinload(School.devices).selectinload(PrtgDevice.sensors),
                 selectinload(School.recovery_policy).selectinload(
                     SchoolRecoveryPolicy.required_sensors

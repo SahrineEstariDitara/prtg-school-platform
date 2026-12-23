@@ -75,7 +75,7 @@ def test_seed_baseline_data_is_idempotent_and_hashes_admin_password(pg_app):
         admin_password="StrongPassword!123",
         admin_full_name="Admin Test",
     )
-    assert first.roles_created == 5
+    assert first.roles_created == 3
     assert first.regions_created == 7
     assert first.admin_created is True
 

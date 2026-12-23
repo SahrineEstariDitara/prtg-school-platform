@@ -24,7 +24,8 @@ from app.modules.incidents.models import (
     IncidentHistory,
     IncidentSensor,
 )
-from app.modules.monitoring.service import MonitoringService
+from app.modules.monitoring.service import MonitoringService, compute_school_network_status
+from app.modules.regions.models import Region
 from app.modules.responses.models import ResponseLog
 from app.modules.schools.models import (
     NETWORK_STATUS_OFFLINE,
@@ -32,6 +33,7 @@ from app.modules.schools.models import (
     School,
     SchoolRecoveryPolicy,
 )
+from app.modules.schools.normalizer import FALLBACK_REGION_CODE
 from app.modules.users.models import User
 from app.modules.verification.models import PrtgRecheckLog, VerificationRecord
 
@@ -65,8 +67,14 @@ def correlate_down_schools(
 
     schools = session.scalars(
         select(School)
-        .where(School.is_active.is_(True))
-        .options(selectinload(School.devices).selectinload(PrtgDevice.sensors))
+        .join(Region, School.region_id == Region.id)
+        .where(School.is_active.is_(True), Region.code != FALLBACK_REGION_CODE)
+        .options(
+            selectinload(School.devices).selectinload(PrtgDevice.sensors),
+            selectinload(School.recovery_policy).selectinload(
+                SchoolRecoveryPolicy.required_sensors
+            ),
+        )
     ).all()
 
     schools_offline_seen = 0
@@ -75,11 +83,22 @@ def correlate_down_schools(
     sensors_linked = 0
 
     for school in schools:
+        all_sensors = [sn for dev in school.devices for sn in dev.sensors]
+        required_ids = (
+            {rs.prtg_sensor_id for rs in school.recovery_policy.required_sensors}
+            if school.recovery_policy is not None
+            else set()
+        )
+        network_status, _, _ = compute_school_network_status(
+            all_sensors,
+            required_sensor_ids=required_ids,
+            now=ts,
+        )
+        if network_status != NETWORK_STATUS_OFFLINE:
+            continue
+
         offline_sensors = [
-            sn
-            for dev in school.devices
-            for sn in dev.sensors
-            if sn.normalized_status == NETWORK_STATUS_OFFLINE
+            sn for sn in all_sensors if sn.normalized_status == NETWORK_STATUS_OFFLINE
         ]
         if not offline_sensors:
             continue
@@ -233,6 +252,8 @@ def list_incidents(
     stmt = (
         select(Incident)
         .join(School, Incident.school_id == School.id)
+        .join(Region, School.region_id == Region.id)
+        .where(Region.code != FALLBACK_REGION_CODE)
         .options(
             selectinload(Incident.school).selectinload(School.region),
             selectinload(Incident.current_assignee),
